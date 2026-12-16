@@ -1089,7 +1089,7 @@ app.get('*', (req, res) => {
 if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, '0.0.0.0', async () => {
-    logger.info('SERVER', `FixTrack server listening on http://localhost:${PORT}`, {
+    logger.info('SERVER', `RepairIQ server listening on http://localhost:${PORT}`, {
       port: PORT,
       dbEngine: 'MongoDB Atlas (problemtracking)',
     });

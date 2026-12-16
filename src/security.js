@@ -191,13 +191,13 @@ export async function sendOtpEmail(email, name, otp) {
     });
 
     await transporter.sendMail({
-      from: SMTP_FROM || `"FixTrack Security" <${SMTP_USER}>`,
+      from: SMTP_FROM || `"RepairIQ Security" <${SMTP_USER}>`,
       to: email,
-      subject: `Your FixTrack Verification Code: ${otp}`,
-      text: `Hello ${name || 'Technician'},\n\nYour FixTrack signup verification code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request this, please ignore this email.`,
+      subject: `Your RepairIQ Verification Code: ${otp}`,
+      text: `Hello ${name || 'Technician'},\n\nYour RepairIQ signup verification code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request this, please ignore this email.`,
       html: `
         <div style="font-family:sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
-          <h2 style="margin:0 0 12px;color:#111827;">FixTrack Verification Code</h2>
+          <h2 style="margin:0 0 12px;color:#111827;">RepairIQ Verification Code</h2>
           <p style="color:#374151;">Hello ${name || 'Technician'},</p>
           <p style="color:#374151;">Use the 6-digit code below to verify your email and complete your account setup:</p>
           <div style="font-size:32px;font-weight:800;letter-spacing:6px;text-align:center;padding:16px;background:#fef3c7;color:#92400e;border-radius:10px;margin:18px 0;">${otp}</div>

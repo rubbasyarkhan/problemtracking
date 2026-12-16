@@ -31,7 +31,7 @@ const I18N = {
     titleMachines: 'Machines & History',
     titleSops: 'Check Steps',
     quickMachines: 'Machines:',
-    sopsHint: 'Standard check steps for each problem. FixTrack automatically moves past faults to Step #1.',
+    sopsHint: 'Standard check steps for each problem. RepairIQ automatically moves past faults to Step #1.',
     inputPlaceholder: 'Speak or type machine & problem... (e.g. ABC fan not working)',
     searchMachinesPlaceholder: 'Search machine by name or location...',
     addMachineBtn: '+ Add Machine',
@@ -68,7 +68,7 @@ const I18N = {
     titleMachines: 'Machines aur History',
     titleSops: 'Check Steps',
     quickMachines: 'Machines:',
-    sopsHint: 'Har maslay ke steps ek baar save karein. FixTrack purani history dekh kar sab se likely step pehle dikhayega.',
+    sopsHint: 'Har maslay ke steps ek baar save karein. RepairIQ purani history dekh kar sab se likely step pehle dikhayega.',
     inputPlaceholder: 'Bol kar ya likh kar batayein... (e.g. ABC machine ka fan nahi chal raha)',
     searchMachinesPlaceholder: 'Machine ka naam ya jagah search karein...',
     addMachineBtn: '+ Nayi Machine',
@@ -105,7 +105,7 @@ const I18N = {
     titleMachines: 'مشینیں اور ہسٹری',
     titleSops: 'تشخیصی سٹیپس',
     quickMachines: 'مشینیں:',
-    sopsHint: 'ہر مسئلے کے سٹیپس ایک بار محفوظ کریں۔ FixTrack پرانی ہسٹری کے مطابق ممکنہ خرابی سب سے پہلے دکھائے گا۔',
+    sopsHint: 'ہر مسئلے کے سٹیپس ایک بار محفوظ کریں۔ RepairIQ پرانی ہسٹری کے مطابق ممکنہ خرابی سب سے پہلے دکھائے گا۔',
     inputPlaceholder: 'بول کر یا لکھ کر بتائیں... (مثلاً: ABC مشین کا پنکھا نہیں چل رہا)',
     searchMachinesPlaceholder: 'مشین کا نام یا جگہ تلاش کریں...',
     addMachineBtn: '+ نئی مشین',
@@ -142,7 +142,7 @@ const I18N = {
     titleMachines: '機械と修理履歴',
     titleSops: '点検手順一覧',
     quickMachines: '機械:',
-    sopsHint: '問題ごとの標準点検手順です。FixTrackは過去の故障原因を自動で手順1に表示します。',
+    sopsHint: '問題ごとの標準点検手順です。RepairIQは過去の故障原因を自動で手順1に表示します。',
     inputPlaceholder: '話すか入力してください... (例: ABC機械のファンが動かない)',
     searchMachinesPlaceholder: '機械名や場所で検索...',
     addMachineBtn: '+ 機械を追加',
@@ -1633,11 +1633,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $('otp-back-btn').addEventListener('click', () => {
     resetOtpStep();
     $('auth-error').classList.add('hidden');
-  });
-  $('fill-demo-btn').addEventListener('click', () => {
-    setAuthMode('login');
-    $('auth-email').value = 'tech@workshop.com';
-    $('auth-password').value = 'password123';
   });
 
   async function doLogout() {

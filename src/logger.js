@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.VERCEL
-  ? path.join('/tmp', 'fixtrack-data')
+  ? path.join('/tmp', 'repairiq-data')
   : path.join(__dirname, '..', 'data');
 fs.mkdirSync(dataDir, { recursive: true });
 

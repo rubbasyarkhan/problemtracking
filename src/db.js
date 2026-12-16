@@ -27,26 +27,26 @@ export async function getDb() {
     throw new Error('MONGODB_URI environment variable is not set.');
   }
 
-  if (!globalThis.__fixtrackMongoClientPromise) {
+  if (!globalThis.__repairiqMongoClientPromise) {
     const client = new MongoClient(uri, {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 8000,
       connectTimeoutMS: 8000,
     });
-    globalThis.__fixtrackMongoClientPromise = client
+    globalThis.__repairiqMongoClientPromise = client
       .connect()
       .then((connected) => {
         logger.info('DB', 'Connected to MongoDB Atlas', { dbName: DB_NAME });
         return connected;
       })
       .catch((err) => {
-        globalThis.__fixtrackMongoClientPromise = null;
+        globalThis.__repairiqMongoClientPromise = null;
         logger.error('DB', 'MongoDB connection failed', { error: err.message });
         throw err;
       });
   }
 
-  const client = await globalThis.__fixtrackMongoClientPromise;
+  const client = await globalThis.__repairiqMongoClientPromise;
   const database = client.db(DB_NAME);
 
   if (!initPromise) {
@@ -78,18 +78,18 @@ async function ensureIndexesAndSeed(database) {
     systemLogs.createIndex({ created_at: 1 }, { expireAfterSeconds: 7 * 24 * 3600 }),
   ]);
 
-  // Seed demo technician account only (no sample machines, templates, or repair logs)
-  let demoUser = await users.findOne({ email: 'tech@workshop.com' });
-  if (!demoUser) {
-    demoUser = {
-      _id: 'user_demo_ahmed',
-      name: 'Ahmed Technician',
-      email: 'tech@workshop.com',
-      password_hash: hashPassword('password123'),
+  // Seed a single clean test account only (no sample machines, templates, or repair logs)
+  let testUser = await users.findOne({ email: 'test@test.com' });
+  if (!testUser) {
+    testUser = {
+      _id: 'user_test_default',
+      name: 'Test Technician',
+      email: 'test@test.com',
+      password_hash: hashPassword('password1122'),
       preferred_lang: 'auto',
       created_at: new Date(),
     };
-    await users.insertOne(demoUser);
-    logger.info('DB', 'Seeded demo technician user', { email: demoUser.email });
+    await users.insertOne(testUser);
+    logger.info('DB', 'Seeded default test user', { email: testUser.email });
   }
 }

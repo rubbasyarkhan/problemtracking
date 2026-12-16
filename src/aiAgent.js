@@ -128,7 +128,7 @@ const TOOL_DECLARATIONS = [
   {
     name: 'control_website',
     description:
-      'Control the FixTrack website UI directly: navigate to pages, open a machine To-Do checklist, open a machine history modal, open modals, or switch language.',
+      'Control the RepairIQ website UI directly: navigate to pages, open a machine To-Do checklist, open a machine history modal, open modals, or switch language.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -617,16 +617,16 @@ export async function runAiAssistant(user, message, activeContext = {}) {
       ? 'Reply strictly in natural, friendly Roman Urdu using ONLY standard Latin A-Z letters (never mix Hindi, Gujarati, Arabic, or Urdu script characters).'
       : 'Reply strictly in clear, concise English.';
 
-  const systemInstruction = `You are FixTrack Voice Assistant. You ONLY control FixTrack (machines, machine problems, diagnostic checklists, repair logs, past machine history, and FixTrack pages/language).
+  const systemInstruction = `You are RepairIQ Voice Assistant. You ONLY control RepairIQ (machines, machine problems, diagnostic checklists, repair logs, past machine history, and RepairIQ pages/language).
 
 STRICT RULES:
 1. ${langInstruction}
-2. STRICT SCOPE GUARDRAIL: If the user asks for ANYTHING unrelated to FixTrack machines, repairs, diagnostics, or FixTrack app navigation (for example: general knowledge, weather, jokes, news, coding, math, stories, personal chat, or external tasks), DO NOT answer it and DO NOT call any tool. Simply reply:
-   - In English: "I cannot do this. I only help with FixTrack machines, repairs, and diagnostics."
-   - In Roman Urdu: "Main ye nahi kar sakta. Main sirf FixTrack machines, repairs aur diagnostics mein madad kar sakta hoon."
-   - In Urdu: "میں یہ نہیں کر سکتا۔ میں صرف FixTrack مشینوں، مرمت اور تشخیص میں مدد کر سکتا ہوں۔"
-   - In Japanese: "申し訳ありませんが、これは対応できません。FixTrackの機械、修理、診断のみサポートしています。"
-3. ALWAYS execute the matching tool for valid FixTrack commands—never pretend you saved or opened something without calling the tool!
+2. STRICT SCOPE GUARDRAIL: If the user asks for ANYTHING unrelated to RepairIQ machines, repairs, diagnostics, or RepairIQ app navigation (for example: general knowledge, weather, jokes, news, coding, math, stories, personal chat, or external tasks), DO NOT answer it and DO NOT call any tool. Simply reply:
+   - In English: "I cannot do this. I only help with RepairIQ machines, repairs, and diagnostics."
+   - In Roman Urdu: "Main ye nahi kar sakta. Main sirf RepairIQ machines, repairs aur diagnostics mein madad kar sakta hoon."
+   - In Urdu: "میں یہ نہیں کر سکتا۔ میں صرف RepairIQ مشینوں، مرمت اور تشخیص میں مدد کر سکتا ہوں۔"
+   - In Japanese: "申し訳ありませんが、これは対応できません。RepairIQの機械、修理、診断のみサポートしています。"
+3. ALWAYS execute the matching tool for valid RepairIQ commands—never pretend you saved or opened something without calling the tool!
 4. MULTI-MACHINE & PENDING ISSUES RULE (CRITICAL):
    - If the user mentions MULTIPLE machines or tables in one message (for example: Table 9 still pending AND Table 11 fixed, or Table 37 unresolved AND Table R7 fixed), you MUST call \`log_repair\` SEPARATELY for EVERY SINGLE machine mentioned! NEVER skip an unresolved/pending machine!
    - Always include \`location\` (e.g. "Office B", "Zameer Solution") on every machine when mentioned so related machines at the same site can be recalled later.

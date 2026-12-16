@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>FixTrack — Smart Machine Diagnostics & Repair History</title>
-  <meta name="description" content="Easy-to-use smart machine diagnostic app for workshop technicians. Supports Urdu voice, Roman Urdu, and English with history-based step prioritization." />
+  <title>RepairIQ — Smart Machine Diagnostics & Repair History</title>
+  <meta name="description" content="Smart AI machine diagnostic & repair memory platform for workshop technicians. Supports English, Roman Urdu, Urdu, and Japanese with real-time voice AI." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -21,25 +21,25 @@
           </svg>
         </div>
         <div>
-          <h1 class="auth-title">FixTrack</h1>
-          <p class="auth-subtitle">Machine Repair Assistant · English · Roman Urdu · اردو · 日本語</p>
+          <h1 class="auth-title">RepairIQ</h1>
+          <p class="auth-subtitle">Smart Machine Repair Memory · EN · Roman · اردو · 日本語</p>
         </div>
       </div>
 
       <div class="auth-tabs" role="tablist">
         <button id="tab-login" class="auth-tab active" role="tab" aria-selected="true" type="button">Sign In</button>
-        <button id="tab-register" class="auth-tab" role="tab" aria-selected="false" type="button">New Account</button>
+        <button id="tab-register" class="auth-tab" role="tab" aria-selected="false" type="button">Create Account</button>
       </div>
 
       <form id="auth-form" class="auth-form" novalidate>
         <div id="auth-credentials-wrap" class="auth-form">
           <div id="field-name-wrap" class="form-group hidden">
-            <label for="auth-name">Your Name</label>
-            <input id="auth-name" type="text" placeholder="e.g. Ustad Ahmed" autocomplete="name" />
+            <label for="auth-name">Full Name</label>
+            <input id="auth-name" type="text" placeholder="Enter your full name" autocomplete="name" />
           </div>
           <div class="form-group">
-            <label for="auth-email">Email</label>
-            <input id="auth-email" type="email" placeholder="tech@workshop.com" required autocomplete="email" />
+            <label for="auth-email">Work Email</label>
+            <input id="auth-email" type="email" placeholder="you@company.com" required autocomplete="email" />
           </div>
           <div class="form-group">
             <label for="auth-password">Password</label>
@@ -60,14 +60,6 @@
 
         <button id="auth-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Sign In</button>
       </form>
-
-      <div class="auth-demo-box">
-        <div class="auth-demo-info">
-          <span class="demo-label">Quick Demo Login</span>
-          <code>tech@workshop.com / password123</code>
-        </div>
-        <button id="fill-demo-btn" type="button" class="btn btn-ghost btn-sm">Fill Demo</button>
-      </div>
     </div>
   </div>
 
@@ -81,7 +73,7 @@
             <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
           </svg>
         </div>
-        <span class="sidebar-brand-name">FixTrack</span>
+        <span class="sidebar-brand-name">RepairIQ</span>
       </div>
 
       <nav class="sidebar-nav" aria-label="Primary Navigation">
@@ -101,10 +93,10 @@
 
       <div class="sidebar-footer">
         <div class="user-chip">
-          <div id="user-avatar" class="user-avatar">A</div>
+          <div id="user-avatar" class="user-avatar">T</div>
           <div class="user-meta">
             <div id="user-name-display" class="user-name">Technician</div>
-            <div id="user-email-display" class="user-email">tech@workshop.com</div>
+            <div id="user-email-display" class="user-email"></div>
           </div>
         </div>
         <button id="logout-btn" class="btn btn-ghost btn-sm" type="button" title="Sign Out">
@@ -214,7 +206,7 @@
       <!-- VIEW 3: Diagnostic Checklists (SOPs) -->
       <section id="view-sops" class="view-panel">
         <div class="panel-toolbar">
-          <p class="panel-hint" data-i18n="sopsHint">Standard check steps for each problem. FixTrack automatically moves past faults to Step #1.</p>
+          <p class="panel-hint" data-i18n="sopsHint">Standard check steps for each problem. RepairIQ automatically moves past faults to Step #1.</p>
           <button id="open-add-template-btn" class="btn btn-primary" type="button" data-i18n="addProblemBtn">+ New Problem</button>
         </div>
         <div id="templates-list" class="templates-list"></div>
@@ -375,7 +367,7 @@
   </div>
 
   <!-- Draggable Gemini-Style Floating AI Orb (move anywhere on screen) -->
-  <button id="ai-fab" class="ai-fab hidden" type="button" aria-label="Open FixTrack Voice Assistant" title="Drag to move · Tap for Voice AI">
+  <button id="ai-fab" class="ai-fab hidden" type="button" aria-label="Open RepairIQ Voice Assistant" title="Drag to move · Tap for Voice AI">
     <svg class="ai-fab-sparkle" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
     </svg>
@@ -390,7 +382,7 @@
           <span class="gemini-sparkle-badge" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
           </span>
-          <span id="ai-drawer-title" class="gemini-sheet-title">FixTrack AI</span>
+          <span id="ai-drawer-title" class="gemini-sheet-title">RepairIQ AI</span>
         </div>
         <div class="gemini-sheet-controls">
           <button id="ai-voice-lang-btn" class="gemini-lang-pill" type="button" title="Switch voice language">اردو</button>
