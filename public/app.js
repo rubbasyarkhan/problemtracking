@@ -1299,25 +1299,25 @@ async function openMachineHistory(machineId) {
   if (logs.length === 0) {
     body.innerHTML = `<p class="panel-hint">No repair history recorded for ${escapeHtml(machine.name)} yet.</p>`;
   } else {
-    body.innerHTML = logs
-      .map((l) => {
-        const cause =
-          state.activeLang === 'ur'
-            ? l.step_ur || l.root_cause_text
-            : state.activeLang === 'roman_ur'
-            ? l.step_roman_ur || l.root_cause_text
-            : l.step_en || l.root_cause_text;
-        return `
-          <div class="history-item">
-            <div class="history-item-head">
-              <span class="history-cause">${escapeHtml(cause)}</span>
-              <span class="history-date">${escapeHtml((l.created_at || '').slice(0, 10))}</span>
-            </div>
-            <div class="history-fix">${escapeHtml(l.symptom_text)} — ${escapeHtml(l.fix_applied)}</div>
-          </div>
-        `;
-      })
-      .join('');
+    body.innerHTML = '';
+    const items = logs.map((l) => ({
+      date: (l.created_at || '').slice(0, 10),
+      problem: l.symptom_text || 'Machine Issue',
+      root_cause:
+        state.activeLang === 'ur'
+          ? l.step_ur || l.root_cause_text
+          : state.activeLang === 'roman_ur'
+          ? l.step_roman_ur || l.root_cause_text
+          : l.step_en || l.root_cause_text,
+      fix: l.fix_applied || '',
+      steps_checked: [],
+    }));
+    body.appendChild(
+      buildHistoryAccordionElement(
+        { machineName: machine.name, machineLocation: machine.location || '', items },
+        state.activeLang || 'en'
+      )
+    );
   }
 
   $('history-diagnose-btn').onclick = () => {
@@ -1589,45 +1589,152 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Gemini-Style Floating AI Button & Drawer wiring
-  $('ai-fab').addEventListener('click', openAiDrawer);
+  // Draggable Gemini-Style Floating AI Orb & Native Voice Sheet wiring
+  setupDraggableFab();
   $('ai-drawer-close').addEventListener('click', closeAiDrawer);
   $('ai-drawer-backdrop').addEventListener('click', (e) => {
     if (e.target === $('ai-drawer-backdrop')) closeAiDrawer();
   });
 
-  $('ai-drawer-clear').addEventListener('click', async () => {
-    await api('/api/chat/messages', { method: 'DELETE' });
-    state.messages = [];
-    state.activeContext = { machineId: null, templateId: null, symptomText: null };
-    renderChatFeed();
-    renderAiDrawerFeed();
-  });
-
-  $('ai-send-btn').addEventListener('click', () => sendFromAiDrawer());
+  $('ai-send-btn').addEventListener('click', () => runVoiceCommand());
   $('ai-chat-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      sendFromAiDrawer();
+      runVoiceCommand();
     }
   });
 
-  $('ai-mic-btn').addEventListener('click', () => toggleRecording());
+  $('ai-mic-btn').addEventListener('click', () => {
+    toggleRecording();
+    updateGeminiOrbState(state.userWantsRecording ? 'listening' : 'idle');
+  });
+
   $('ai-voice-lang-btn').addEventListener('click', () => {
+    const wasRecording = state.userWantsRecording;
+    if (wasRecording) stopVoiceRecording('lang_switch');
     state.voiceLang = state.voiceLang === 'ur-PK' ? 'en-US' : 'ur-PK';
     updateVoiceLangButton();
     if ($('ai-voice-lang-btn')) {
       $('ai-voice-lang-btn').textContent = state.voiceLang === 'ur-PK' ? 'اردو' : 'EN';
+    }
+    if (wasRecording) {
+      startVoiceRecognition();
+      updateGeminiOrbState('listening');
     }
   });
 
   checkSession();
 });
 
-// ── Gemini-Style Floating AI Assistant Drawer ────────────────────────────────
+// ── Draggable Floating AI Button (Touch + Mouse, Persisted) ──────────────────
+function setupDraggableFab() {
+  const fab = $('ai-fab');
+  if (!fab) return;
+
+  // Restore saved position if valid
+  try {
+    const saved = JSON.parse(localStorage.getItem('fixtrack_fab_pos') || 'null');
+    if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+      const clamped = clampFabPosition(saved.left, saved.top, fab);
+      fab.style.left = `${clamped.left}px`;
+      fab.style.top = `${clamped.top}px`;
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+    }
+  } catch {
+    // ignore
+  }
+
+  let isDragging = false;
+  let moved = false;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = 0;
+  let origTop = 0;
+
+  fab.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    moved = false;
+    const rect = fab.getBoundingClientRect();
+    startX = e.clientX;
+    startY = e.clientY;
+    origLeft = rect.left;
+    origTop = rect.top;
+    fab.setPointerCapture(e.pointerId);
+  });
+
+  fab.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) > 6) {
+      moved = true;
+      fab.classList.add('dragging');
+    }
+    if (moved) {
+      const clamped = clampFabPosition(origLeft + dx, origTop + dy, fab);
+      fab.style.left = `${clamped.left}px`;
+      fab.style.top = `${clamped.top}px`;
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+    }
+  });
+
+  function finishDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    fab.classList.remove('dragging');
+    try {
+      fab.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (moved) {
+      const rect = fab.getBoundingClientRect();
+      try {
+        localStorage.setItem('fixtrack_fab_pos', JSON.stringify({ left: rect.left, top: rect.top }));
+      } catch {
+        // ignore
+      }
+    } else {
+      openAiDrawer();
+    }
+  }
+
+  fab.addEventListener('pointerup', finishDrag);
+  fab.addEventListener('pointercancel', finishDrag);
+
+  window.addEventListener('resize', () => {
+    if (fab.style.left && fab.style.top) {
+      const clamped = clampFabPosition(parseFloat(fab.style.left), parseFloat(fab.style.top), fab);
+      fab.style.left = `${clamped.left}px`;
+      fab.style.top = `${clamped.top}px`;
+    }
+  });
+}
+
+function clampFabPosition(left, top, fab) {
+  const w = fab.offsetWidth || 58;
+  const h = fab.offsetHeight || 58;
+  const pad = 10;
+  return {
+    left: Math.max(pad, Math.min(window.innerWidth - w - pad, left)),
+    top: Math.max(pad, Math.min(window.innerHeight - h - pad, top)),
+  };
+}
+
+// ── Native Gemini Voice Command Overlay (No Chat Thread) ─────────────────────
 function isAiDrawerOpen() {
   const el = $('ai-drawer-backdrop');
   return Boolean(el && !el.classList.contains('hidden'));
+}
+
+function updateGeminiOrbState(mode) {
+  const orb = $('gemini-orb');
+  if (!orb) return;
+  orb.classList.remove('listening', 'thinking', 'idle');
+  orb.classList.add(mode);
 }
 
 function openAiDrawer() {
@@ -1635,93 +1742,176 @@ function openAiDrawer() {
   if ($('ai-voice-lang-btn')) {
     $('ai-voice-lang-btn').textContent = state.voiceLang === 'ur-PK' ? 'اردو' : 'EN';
   }
-  renderAiDrawerFeed();
-  $('ai-chat-input').focus();
+  $('ai-chat-input').value = '';
+  $('ai-result-panel').classList.add('hidden');
+  $('ai-result-panel').innerHTML = '';
+  updateGeminiOrbState('listening');
+
+  // Start native continuous voice listening immediately on tap!
+  startVoiceRecognition();
 }
 
 function closeAiDrawer() {
   if (state.userWantsRecording || state.isRecording) {
-    stopVoiceRecording('drawer_closed');
+    stopVoiceRecording('voice_overlay_closed');
   }
+  updateGeminiOrbState('idle');
   $('ai-drawer-backdrop').classList.add('hidden');
 }
 
-function sendFromAiDrawer() {
-  const input = $('ai-chat-input');
-  const val = input.value.trim();
-  if (!val) return;
-  input.value = '';
-  $('chat-input').value = '';
-  sendChatMessage(val);
+function renderAiDrawerFeed() {
+  // No chat feed in native voice mode — kept as safe no-op for shared callers
 }
 
-function renderAiDrawerFeed() {
-  const feed = $('ai-drawer-feed');
-  if (!feed) return;
-  feed.innerHTML = '';
-
-  if (state.messages.length === 0) {
-    const lang = state.activeLang || 'en';
-    const isRtl = lang === 'ur';
-    const empty = document.createElement('div');
-    empty.className = `ai-drawer-empty ${isRtl ? 'rtl' : ''}`;
-
-    const suggestions =
-      lang === 'ur'
-        ? [
-            'نئی مشین شامل کریں جس کا نام ہے کمپریسر، ہال 2 میں',
-            'مشینوں کا صفحہ کھولیں',
-            'سٹیپس لسٹ دکھائیں',
-          ]
-        : lang === 'roman_ur'
-        ? [
-            'Ek nayi machine add karo naam Compressor, Hall 2 mein',
-            'Machines wala page kholo',
-            'Steps list dikhao',
-          ]
-        : [
-            'Add a new machine named Compressor in Hall 2',
-            'Open the Machines page',
-            'Show the Steps List',
-          ];
-
-    const title =
-      lang === 'ur'
-        ? 'میں آپ کی کیا مدد کر سکتا ہوں؟'
-        : lang === 'roman_ur'
-        ? 'Main aap ki kya madad kar sakta hoon?'
-        : 'How can I help you?';
-
-    const sub =
-      lang === 'ur'
-        ? 'مشین شامل کریں، مرمت درج کریں، یا کوئی بھی صفحہ کھولیں — بول کر یا لکھ کر۔'
-        : lang === 'roman_ur'
-        ? 'Nayi machine add karein, checked steps aur repair save karein, ya koi bhi page kholein.'
-        : 'Add machines, log multi-step repairs, diagnose faults, or control any page by voice or text.';
-
-    empty.innerHTML = `
-      <div class="ai-drawer-empty-title">${escapeHtml(title)}</div>
-      <div class="ai-drawer-empty-sub">${escapeHtml(sub)}</div>
-      <div class="ai-suggestion-list">
-        ${suggestions
-          .map(
-            (s) =>
-              `<button type="button" class="ai-suggestion-btn ${isRtl ? 'rtl' : ''}" data-ai-suggest="${escapeHtml(s)}">✨ ${escapeHtml(s)}</button>`
-          )
-          .join('')}
-      </div>
-    `;
-
-    empty.querySelectorAll('[data-ai-suggest]').forEach((btn) => {
-      btn.addEventListener('click', () => sendChatMessage(btn.dataset.aiSuggest));
-    });
-
-    feed.appendChild(empty);
-    return;
+async function runVoiceCommand() {
+  if (state.userWantsRecording || state.isRecording) {
+    stopVoiceRecording('voice_command_run');
   }
 
-  state.messages.forEach((msg) => {
-    feed.appendChild(buildMessageElement(msg));
+  const input = $('ai-chat-input');
+  const text = (input ? input.value : '').trim();
+  if (!text) return;
+
+  const runBtn = $('ai-send-btn');
+  const runLabel = $('ai-send-label');
+  const resultPanel = $('ai-result-panel');
+
+  runBtn.disabled = true;
+  runLabel.textContent = state.voiceLang === 'ur-PK' ? 'عمل ہو رہا ہے...' : 'Working...';
+  updateGeminiOrbState('thinking');
+  showVoiceBanner(
+    state.voiceLang === 'ur-PK' ? 'آپ کی ہدایت پر عمل ہو رہا ہے...' : 'Executing your instruction...',
+    'info'
+  );
+
+  try {
+    const data = await api('/api/chat/send', {
+      method: 'POST',
+      body: JSON.stringify({
+        message: text,
+        activeContext: {
+          ...state.activeContext,
+          machineId: state.activeTaskMachineId || state.activeContext.machineId,
+        },
+      }),
+    });
+
+    if (data.detectedLanguage) {
+      state.activeLang = data.detectedLanguage;
+      applyLanguageUI();
+    }
+
+    const meta = data.assistantMessage.metadata || {};
+    const lang = data.detectedLanguage || state.activeLang || 'en';
+    if (meta.machineId) state.activeContext.machineId = meta.machineId;
+    if (meta.templateId) state.activeContext.templateId = meta.templateId;
+
+    // Render clean single-action result (NOT a chat thread!)
+    resultPanel.innerHTML = '';
+    resultPanel.classList.remove('hidden');
+
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `gemini-result-msg ${lang === 'ur' ? 'rtl' : ''}`;
+    msgDiv.innerHTML = formatMarkdownLight(data.assistantMessage.content);
+    resultPanel.appendChild(msgDiv);
+
+    // If user asked for past machine problems, show clean expandable Accordion list!
+    if (meta.historyAccordion) {
+      resultPanel.appendChild(buildHistoryAccordionElement(meta.historyAccordion, lang));
+    }
+
+    // If AI returned a prioritized diagnostic checklist, render it cleanly
+    if (meta.type === 'diagnostic_card') {
+      resultPanel.appendChild(buildDiagnosticCard(meta, lang));
+    }
+
+    // Refresh data if AI created/modified machines or templates
+    if (meta.type === 'repair_saved' || meta.refreshMachines) {
+      await loadMachines();
+    }
+    if (meta.refreshTemplates) {
+      await loadTemplates();
+    }
+    if (Array.isArray(meta.uiActions) && meta.uiActions.length > 0) {
+      await executeUiActions(meta.uiActions);
+    }
+
+    input.value = '';
+    committedVoiceText = '';
+    updateGeminiOrbState('idle');
+    hideVoiceBanner();
+  } catch (err) {
+    resultPanel.innerHTML = `<div class="form-error">${escapeHtml(err.message)}</div>`;
+    resultPanel.classList.remove('hidden');
+    updateGeminiOrbState('idle');
+  } finally {
+    runBtn.disabled = false;
+    runLabel.textContent = 'Done · Run';
+  }
+}
+
+// ── Expandable Accordion / Dropdown List for Past Machine Problems ───────────
+function buildHistoryAccordionElement(accordionData, lang = 'en') {
+  const isRtl = lang === 'ur';
+  const wrap = document.createElement('div');
+  wrap.className = `history-accordion ${isRtl ? 'rtl' : ''}`;
+
+  const items = accordionData.items || [];
+  const headerText =
+    lang === 'ur'
+      ? `${accordionData.machineName} — پرانے مسائل (${items.length})`
+      : lang === 'roman_ur'
+      ? `${accordionData.machineName} — Purane Maslay (${items.length})`
+      : `${accordionData.machineName} — Past Problems (${items.length})`;
+
+  const header = document.createElement('div');
+  header.className = 'history-accordion-header';
+  header.textContent = headerText;
+  wrap.appendChild(header);
+
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'panel-hint';
+    empty.textContent =
+      lang === 'ur'
+        ? 'اس مشین پر ابھی تک کوئی پرانا مسئلہ درج نہیں ہے۔'
+        : lang === 'roman_ur'
+        ? 'Is machine par abhi tak koi purana masla darj nahi hai.'
+        : 'No past problems recorded for this machine yet.';
+    wrap.appendChild(empty);
+    return wrap;
+  }
+
+  const rootLabel = lang === 'ur' ? 'اصل خرابی:' : lang === 'roman_ur' ? 'Asal Kharabi:' : 'Root Cause:';
+  const fixLabel = lang === 'ur' ? 'کیسے ٹھیک ہوا:' : lang === 'roman_ur' ? 'Kaise Theek Hua:' : 'How Fixed:';
+  const stepsLabel = lang === 'ur' ? 'چیک کیے گئے سٹیپس:' : lang === 'roman_ur' ? 'Check Kiye Gaye Steps:' : 'Steps Checked:';
+
+  items.forEach((item, idx) => {
+    const details = document.createElement('details');
+    details.className = 'acc-item';
+    if (idx === 0) details.open = true; // Expand most recent problem by default
+
+    const stepsHtml =
+      Array.isArray(item.steps_checked) && item.steps_checked.length > 0
+        ? `<div class="acc-row"><strong>${escapeHtml(stepsLabel)}</strong> ${escapeHtml(item.steps_checked.join(' → '))}</div>`
+        : '';
+
+    details.innerHTML = `
+      <summary class="acc-summary">
+        <div class="acc-summary-left">
+          <span class="acc-problem">${escapeHtml(item.problem || 'Machine Issue')}</span>
+          <span class="acc-date">${escapeHtml(item.date || '')}</span>
+        </div>
+        <span class="acc-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div class="acc-body">
+        <div class="acc-row"><strong>${escapeHtml(rootLabel)}</strong> ${escapeHtml(item.root_cause || '—')}</div>
+        <div class="acc-row"><strong>${escapeHtml(fixLabel)}</strong> ${escapeHtml(item.fix || '—')}</div>
+        ${stepsHtml}
+      </div>
+    `;
+    wrap.appendChild(details);
   });
-  feed.scrollTop = feed.scrollHeight;
+
+  return wrap;
 }

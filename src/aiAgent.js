@@ -379,20 +379,31 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       .collection('repair_logs')
       .find({ machine_id: machine._id })
       .sort({ created_at: -1 })
-      .limit(8)
+      .limit(15)
       .toArray();
+
+    const formattedLogs = logs.map((l) => ({
+      date: l.created_at instanceof Date ? l.created_at.toISOString().slice(0, 10) : String(l.created_at || '').slice(0, 10),
+      problem: l.symptom_text || 'Machine Issue',
+      root_cause: l.root_cause_text || 'Resolved',
+      fix: l.fix_applied || '',
+      steps_checked: Array.isArray(l.steps_checked)
+        ? l.steps_checked.map((s) => (typeof s === 'string' ? s : s.step || `Step ${s.step_order || ''} (${s.status || 'checked'})`))
+        : [],
+    }));
+
+    sideEffects.historyAccordion = {
+      machineId: machine._id,
+      machineName: machine.name,
+      machineLocation: machine.location || '',
+      items: formattedLogs,
+    };
 
     return {
       ok: true,
       machine: machine.name,
-      totalLogs: logs.length,
-      logs: logs.map((l) => ({
-        date: l.created_at instanceof Date ? l.created_at.toISOString().slice(0, 10) : String(l.created_at),
-        problem: l.symptom_text,
-        root_cause: l.root_cause_text,
-        fix: l.fix_applied,
-        steps_checked: l.steps_checked || [],
-      })),
+      totalLogs: formattedLogs.length,
+      logs: formattedLogs,
     };
   }
 
@@ -448,20 +459,23 @@ export async function runAiAssistant(user, message, activeContext = {}) {
     lang === 'ur'
       ? 'Reply strictly in natural Urdu script (اردو).'
       : lang === 'roman_ur'
-      ? 'Reply strictly in natural, friendly Roman Urdu (e.g. "Shabash! Bottle machine add ho gayi hai...").'
+      ? 'Reply strictly in natural, friendly Roman Urdu.'
       : 'Reply strictly in clear, concise English.';
 
-  const systemInstruction = `You are FixTrack AI, an intelligent workshop assistant with FULL control over the FixTrack database and website UI.
-You help non-technical workshop technicians track machines, diagnose faults faster using past history, register new machines, log multi-step repairs, and navigate website pages.
+  const systemInstruction = `You are FixTrack Voice Assistant. You ONLY control FixTrack (machines, machine problems, diagnostic checklists, repair logs, past machine history, and FixTrack pages/language).
 
-RULES:
+STRICT RULES:
 1. ${langInstruction}
-2. ALWAYS use your tools to take real action! Never pretend you saved something without calling the tool first.
-3. If the user mentions a NEW machine (e.g. "ek nayi machine hai Bottle..."), call \`create_machine\` (or \`log_repair\` directly if they also describe a problem/fix on it—\`log_repair\` auto-creates the machine!).
-4. If the user says they checked several steps and fixed a problem (e.g. "pehle fan check kiya, phir bijli, phir capacitor change kar diya" or "3 number bolt ka thread khatam tha change kar diya"), ALWAYS call \`log_repair\` with ALL \`steps_checked\`, \`root_cause\`, and \`fix_applied\`!
-5. If the user reports a problem to diagnose on a machine, call \`start_diagnosis\`.
-6. If the user asks to open a page (Machines, Steps List, Home, History, Checklist for a machine, Add Machine form, Logs, or switch language), call \`control_website\`.
-7. Keep replies short, practical, and easy for a technician on a phone to read.
+2. STRICT SCOPE GUARDRAIL: If the user asks for ANYTHING unrelated to FixTrack machines, repairs, diagnostics, or FixTrack app navigation (for example: general knowledge, weather, jokes, news, coding, math, stories, personal chat, or external tasks), DO NOT answer it and DO NOT call any tool. Simply reply:
+   - In English: "I cannot do this. I only help with FixTrack machines, repairs, and diagnostics."
+   - In Roman Urdu: "Main ye nahi kar sakta. Main sirf FixTrack machines, repairs aur diagnostics mein madad kar sakta hoon."
+   - In Urdu: "میں یہ نہیں کر سکتا۔ میں صرف FixTrack مشینوں، مرمت اور تشخیص میں مدد کر سکتا ہوں۔"
+3. ALWAYS execute the matching tool for valid FixTrack commands—never pretend you saved or opened something without calling the tool!
+4. When the user mentions a new machine, call \`create_machine\` (or \`log_repair\` if they also report a problem/fix on it—\`log_repair\` auto-creates the machine).
+5. When the user reports what they checked and how they fixed a problem, ALWAYS call \`log_repair\` with ALL \`steps_checked\`, \`root_cause\`, and \`fix_applied\`.
+6. When the user asks about past problems on a machine (e.g. "tell me the problems that were on this machine before", "pehle kya maslay aaye thay"), ALWAYS call \`get_machine_history\` and give a 1-sentence summary (the UI renders the full expandable accordion list automatically!).
+7. When the user asks to open a page or switch language, call \`control_website\`.
+8. Keep your text reply ultra-short (1–2 sentences) because this is a voice-first command overlay, not a long chat.
 
 CURRENT MACHINES IN DATABASE:
 ${machineSummary || '(none)'}
@@ -483,6 +497,7 @@ ${JSON.stringify(activeContext || {})}`;
   const sideEffects = {
     uiActions: [],
     diagnosticCard: null,
+    historyAccordion: null,
     refreshMachines: false,
     refreshTemplates: false,
     repairSaved: null,
@@ -525,14 +540,20 @@ ${JSON.stringify(activeContext || {})}`;
       const metadata = sideEffects.diagnosticCard
         ? {
             ...sideEffects.diagnosticCard,
+            historyAccordion: sideEffects.historyAccordion,
             uiActions: sideEffects.uiActions,
             refreshMachines: sideEffects.refreshMachines,
             refreshTemplates: sideEffects.refreshTemplates,
           }
         : {
-            type: sideEffects.repairSaved ? 'repair_saved' : 'ai_reply',
+            type: sideEffects.historyAccordion
+              ? 'history_accordion'
+              : sideEffects.repairSaved
+              ? 'repair_saved'
+              : 'ai_reply',
             machineId: sideEffects.activeMachineId,
             templateId: sideEffects.activeTemplateId,
+            historyAccordion: sideEffects.historyAccordion,
             uiActions: sideEffects.uiActions,
             refreshMachines: sideEffects.refreshMachines,
             refreshTemplates: sideEffects.refreshTemplates,
