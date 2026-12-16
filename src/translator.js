@@ -26,21 +26,23 @@ export async function translateFieldsToTrilingual(fields) {
     en: { ...cleanFields },
     roman_ur: { ...cleanFields },
     ur: { ...cleanFields },
+    ja: { ...cleanFields },
   };
 
   if (!hasContent || !process.env.GEMINI_API_KEY) {
     return fallback;
   }
 
-  const prompt = `Translate the values in this workshop machine-maintenance JSON object into THREE natural languages:
+  const prompt = `Translate the values in this workshop machine-maintenance JSON object into FOUR natural languages:
 1. "en": Clear, natural English.
 2. "roman_ur": Natural Pakistani Roman Urdu used by workshop technicians (Latin script, e.g. "Fan ki pankhriyan terhi hain", "Capacitor badal diya").
 3. "ur": Natural Urdu script (اردو, e.g. "فین کی پنکھڑیاں ٹیڑھی ہیں", "کیپیسٹر بدل دیا").
+4. "ja": Natural Japanese used by workshop technicians (日本語, e.g. "ファンの羽根が曲がっています", "コンデンサを交換しました").
 
 Rules:
 - Keep technical model codes / acronyms like "CNC", "ABC", "4µF", numbers, and machine model numbers recognizable.
 - Preserve the EXACT same keys and array lengths as the input JSON.
-- Return ONLY valid JSON with top-level keys "en", "roman_ur", and "ur". No markdown fences or commentary.
+- Return ONLY valid JSON with top-level keys "en", "roman_ur", "ur", and "ja". No markdown fences or commentary.
 
 INPUT JSON:
 ${JSON.stringify(cleanFields)}`;
@@ -76,11 +78,12 @@ ${JSON.stringify(cleanFields)}`;
       .trim();
 
     const parsed = JSON.parse(rawText);
-    if (parsed && parsed.en && parsed.roman_ur && parsed.ur) {
+    if (parsed && parsed.en && parsed.roman_ur && parsed.ur && parsed.ja) {
       return {
         en: { ...cleanFields, ...parsed.en },
         roman_ur: { ...cleanFields, ...parsed.roman_ur },
         ur: { ...cleanFields, ...parsed.ur },
+        ja: { ...cleanFields, ...parsed.ja },
       };
     }
     return fallback;
@@ -91,12 +94,12 @@ ${JSON.stringify(cleanFields)}`;
 }
 
 /**
- * Ensures a MongoDB document has an `i18n` trilingual map for the given fields.
- * If missing, translates once via Gemini and persists `i18n` back to MongoDB.
+ * Ensures a MongoDB document has an `i18n` multilingual map (en, roman_ur, ur, ja) for the given fields.
+ * If missing any language, translates once via Gemini and persists `i18n` back to MongoDB.
  */
 export async function ensureDocTrilingual(collection, doc, fieldExtractor) {
   if (!doc) return doc;
-  if (doc.i18n && doc.i18n.en && doc.i18n.roman_ur && doc.i18n.ur) {
+  if (doc.i18n && doc.i18n.en && doc.i18n.roman_ur && doc.i18n.ur && doc.i18n.ja) {
     return doc;
   }
   const fields = fieldExtractor(doc);
@@ -111,7 +114,7 @@ export async function ensureDocTrilingual(collection, doc, fieldExtractor) {
 }
 
 export function pickLocalizedField(doc, field, lang, fallbackValue = '') {
-  const l = ['en', 'roman_ur', 'ur'].includes(lang) ? lang : 'en';
+  const l = ['en', 'roman_ur', 'ur', 'ja'].includes(lang) ? lang : 'en';
   if (doc?.i18n?.[l] && doc.i18n[l][field] !== undefined && doc.i18n[l][field] !== '') {
     return doc.i18n[l][field];
   }

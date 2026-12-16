@@ -363,7 +363,7 @@ app.patch(
   requireAuth,
   asyncHandler(async (req, res) => {
     const { preferred_lang } = req.body || {};
-    const allowed = ['auto', 'en', 'roman_ur', 'ur'];
+    const allowed = ['auto', 'en', 'roman_ur', 'ur', 'ja'];
     if (!allowed.includes(preferred_lang)) {
       return res.status(400).json({ error: 'Invalid language option.' });
     }
@@ -473,7 +473,7 @@ app.get(
     const db = await getDb();
     const machineId = String(req.query.machineId || '').trim();
     const requestedTemplateId = String(req.query.templateId || '').trim();
-    const lang = ['en', 'roman_ur', 'ur'].includes(String(req.query.lang))
+    const lang = ['en', 'roman_ur', 'ur', 'ja'].includes(String(req.query.lang))
       ? String(req.query.lang)
       : 'en';
 
@@ -571,7 +571,9 @@ app.post(
     const rootCauseText = step ? getStepText(step, lang).title : 'Resolved';
     const fixText =
       String(fixNotes || '').trim().slice(0, 500) ||
-      (lang === 'ur'
+      (lang === 'ja'
+        ? `${rootCauseText} の修理・交換を完了しました。`
+        : lang === 'ur'
         ? `${rootCauseText} کی مرمت / تبدیلی کر دی گئی۔`
         : lang === 'roman_ur'
         ? `${rootCauseText} theek / replace kar diya gaya.`
@@ -600,7 +602,9 @@ app.post(
     });
 
     const confirmText =
-      lang === 'ur'
+      lang === 'ja'
+        ? `✅ **${machine.name}** の修理を記録しました！\n• **原因:** ${rootCauseText}\n• **対応:** ${fixText}\n\n次回同じ症状が出た時は、この手順が最初に表示されます。`
+        : lang === 'ur'
         ? `✅ **${machine.name}** کی مرمت محفوظ ہو گئی!\n• **اصل خرابی:** ${rootCauseText}\n• **نوٹ:** ${fixText}\n\nاگلی بار یہی مسئلہ آنے پر یہ سٹیپ سب سے اوپر دکھایا جائے گا۔`
         : lang === 'roman_ur'
         ? `✅ **${machine.name}** ki repair save ho gayi!\n• **Asal Kharabi:** ${rootCauseText}\n• **Note:** ${fixText}\n\nAgli baar yahi masla aane par ye step sab se upar aayega.`
@@ -646,7 +650,7 @@ app.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = await getDb();
-    const lang = ['en', 'roman_ur', 'ur'].includes(String(req.query.lang))
+    const lang = ['en', 'roman_ur', 'ur', 'ja'].includes(String(req.query.lang))
       ? String(req.query.lang)
       : 'en';
 
@@ -660,7 +664,7 @@ app.get(
       logsCol.find({}).sort({ created_at: -1 }).toArray(),
     ]);
 
-    // Auto-backfill trilingual fields for any legacy machines
+    // Auto-backfill multilingual fields for any legacy machines
     const machines = await Promise.all(
       rawMachines.map((m) =>
         ensureDocTrilingual(machinesCol, m, (doc) => ({
@@ -672,8 +676,10 @@ app.get(
       )
     );
 
+    const templates = await Promise.all(rawTemplates.map((t) => ensureTemplateTrilingual(templatesCol, t)));
+
     const stepMap = new Map();
-    for (const t of rawTemplates) {
+    for (const t of templates) {
       for (const s of t.steps || []) stepMap.set(s.id, s);
     }
 
@@ -701,7 +707,13 @@ app.get(
             maxCnt = cnt;
             const st = stepMap.get(key);
             if (st) {
-              topFault = { title_en: st.title_en, title_roman_ur: st.title_roman_ur, title_ur: st.title_ur, cnt };
+              topFault = {
+                title_en: st.title_en,
+                title_roman_ur: st.title_roman_ur,
+                title_ur: st.title_ur,
+                title_ja: st.title_ja || st.title_en,
+                cnt,
+              };
             } else {
               const logDoc = await ensureDocTrilingual(logsCol, sampleLogByKey.get(key), (doc) => ({
                 symptom_text: doc.symptom_text || '',
@@ -712,6 +724,7 @@ app.get(
                 title_en: pickLocalizedField(logDoc, 'root_cause_text', 'en', key),
                 title_roman_ur: pickLocalizedField(logDoc, 'root_cause_text', 'roman_ur', key),
                 title_ur: pickLocalizedField(logDoc, 'root_cause_text', 'ur', key),
+                title_ja: pickLocalizedField(logDoc, 'root_cause_text', 'ja', key),
                 cnt,
               };
             }
@@ -761,7 +774,7 @@ app.post(
       notes: String(notes || '').trim().slice(0, 500),
     });
 
-    const combinedAliases = [aliases, i18n.en.name, i18n.roman_ur.name, i18n.ur.name]
+    const combinedAliases = [aliases, i18n.en.name, i18n.roman_ur.name, i18n.ur.name, i18n.ja?.name]
       .map((s) => String(s || '').trim())
       .filter(Boolean)
       .join(', ');
@@ -771,7 +784,7 @@ app.post(
       name: cleanName,
       model: String(model || '').trim().slice(0, 100),
       location: String(location || '').trim().slice(0, 100),
-      aliases: combinedAliases.slice(0, 260),
+      aliases: combinedAliases.slice(0, 320),
       notes: String(notes || '').trim().slice(0, 500),
       i18n,
       created_by: req.user.id,
@@ -789,7 +802,7 @@ app.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = await getDb();
-    const lang = ['en', 'roman_ur', 'ur'].includes(String(req.query.lang))
+    const lang = ['en', 'roman_ur', 'ur', 'ja'].includes(String(req.query.lang))
       ? String(req.query.lang)
       : 'en';
 
@@ -843,6 +856,7 @@ app.get(
         step_en: st?.title_en || null,
         step_roman_ur: st?.title_roman_ur || null,
         step_ur: st?.title_ur || null,
+        step_ja: st?.title_ja || null,
         created_at: l.created_at instanceof Date ? l.created_at.toISOString() : String(l.created_at || ''),
       };
     });
@@ -877,6 +891,8 @@ async function ensureTemplateTrilingual(templatesCol, tpl) {
   if (!tpl) return tpl;
   const needsTranslate =
     !tpl.i18n ||
+    !tpl.i18n.ja ||
+    !tpl.title_ja ||
     (tpl.title_en === tpl.title_ur && tpl.title_en === tpl.title_roman_ur && tpl.title_en.length > 0);
   if (!needsTranslate) return tpl;
 
@@ -891,6 +907,7 @@ async function ensureTemplateTrilingual(templatesCol, tpl) {
     title_en: tr.en.steps?.[idx] || s.title_en,
     title_roman_ur: tr.roman_ur.steps?.[idx] || s.title_roman_ur,
     title_ur: tr.ur.steps?.[idx] || s.title_ur,
+    title_ja: tr.ja?.steps?.[idx] || s.title_ja || s.title_en,
   }));
 
   const updated = {
@@ -898,6 +915,7 @@ async function ensureTemplateTrilingual(templatesCol, tpl) {
     title_en: tr.en.title || tpl.title_en,
     title_roman_ur: tr.roman_ur.title || tpl.title_roman_ur,
     title_ur: tr.ur.title || tpl.title_ur,
+    title_ja: tr.ja?.title || tpl.title_ja || tpl.title_en,
     steps: updatedSteps,
     i18n: tr,
   };
@@ -910,6 +928,7 @@ async function ensureTemplateTrilingual(templatesCol, tpl) {
           title_en: updated.title_en,
           title_roman_ur: updated.title_roman_ur,
           title_ur: updated.title_ur,
+          title_ja: updated.title_ja,
           steps: updatedSteps,
           i18n: tr,
         },
@@ -936,6 +955,7 @@ app.get(
       title_en: t.title_en,
       title_roman_ur: t.title_roman_ur,
       title_ur: t.title_ur,
+      title_ja: t.title_ja || t.title_en,
       keywords: t.keywords,
       steps: (t.steps || []).slice().sort((a, b) => a.step_order - b.step_order),
     }));
@@ -948,7 +968,7 @@ app.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = await getDb();
-    const { title_en, title_roman_ur, title_ur, keywords, steps } = req.body || {};
+    const { title_en, title_roman_ur, title_ur, title_ja, keywords, steps } = req.body || {};
     if (!title_en || !String(title_en).trim()) {
       return res.status(400).json({ error: 'Problem title is required.' });
     }
@@ -977,10 +997,12 @@ app.post(
       title_en: tr.en.steps?.[idx] || s,
       title_roman_ur: tr.roman_ur.steps?.[idx] || s,
       title_ur: tr.ur.steps?.[idx] || s,
+      title_ja: tr.ja?.steps?.[idx] || s,
       instruction_en: '',
       instruction_roman_ur: '',
       instruction_ur: '',
-      keywords: [tr.en.steps?.[idx], tr.roman_ur.steps?.[idx], tr.ur.steps?.[idx]].filter(Boolean).join(', ').toLowerCase(),
+      instruction_ja: '',
+      keywords: [tr.en.steps?.[idx], tr.roman_ur.steps?.[idx], tr.ur.steps?.[idx], tr.ja?.steps?.[idx]].filter(Boolean).join(', ').toLowerCase(),
     }));
 
     const doc = {
@@ -989,7 +1011,8 @@ app.post(
       title_en: tr.en.title || cleanTitle,
       title_roman_ur: String(title_roman_ur || tr.roman_ur.title || cleanTitle).trim().slice(0, 120),
       title_ur: String(title_ur || tr.ur.title || cleanTitle).trim().slice(0, 120),
-      keywords: [keywords, tr.en.title, tr.roman_ur.title, tr.ur.title].filter(Boolean).join(', ').slice(0, 350),
+      title_ja: String(title_ja || tr.ja?.title || cleanTitle).trim().slice(0, 120),
+      keywords: [keywords, tr.en.title, tr.roman_ur.title, tr.ur.title, tr.ja?.title].filter(Boolean).join(', ').slice(0, 400),
       steps: parsedSteps,
       i18n: tr,
       created_at: new Date(),

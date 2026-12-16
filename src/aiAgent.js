@@ -56,7 +56,8 @@ const TOOL_DECLARATIONS = [
         title_en: { type: 'STRING', description: 'Problem title in English' },
         title_roman_ur: { type: 'STRING', description: 'Problem title in Roman Urdu' },
         title_ur: { type: 'STRING', description: 'Problem title in Urdu script' },
-        keywords: { type: 'STRING', description: 'Comma-separated search keywords in English, Roman Urdu, and Urdu' },
+        title_ja: { type: 'STRING', description: 'Problem title in Japanese' },
+        keywords: { type: 'STRING', description: 'Comma-separated search keywords in English, Roman Urdu, Urdu, and Japanese' },
         steps: {
           type: 'ARRAY',
           description: 'Ordered diagnostic steps to check for this problem',
@@ -66,6 +67,7 @@ const TOOL_DECLARATIONS = [
               title_en: { type: 'STRING' },
               title_roman_ur: { type: 'STRING' },
               title_ur: { type: 'STRING' },
+              title_ja: { type: 'STRING' },
             },
             required: ['title_en'],
           },
@@ -137,7 +139,7 @@ const TOOL_DECLARATIONS = [
         },
         language: {
           type: 'STRING',
-          description: 'Required for switch_language: auto, en, roman_ur, or ur',
+          description: 'Required for switch_language: auto, en, roman_ur, ur, or ja',
         },
       },
       required: ['action'],
@@ -166,6 +168,7 @@ async function findOrCreateMachine(db, userId, { name, model = '', location = ''
     i18n.en.name,
     i18n.roman_ur.name,
     i18n.ur.name,
+    i18n.ja?.name,
   ]
     .map((s) => String(s || '').trim())
     .filter(Boolean)
@@ -176,14 +179,14 @@ async function findOrCreateMachine(db, userId, { name, model = '', location = ''
     name: String(name).trim().slice(0, 100),
     model: String(model || '').trim().slice(0, 100),
     location: String(location || '').trim().slice(0, 100),
-    aliases: combinedAliases.slice(0, 260),
+    aliases: combinedAliases.slice(0, 320),
     notes: String(notes || '').trim().slice(0, 500),
     i18n,
     created_by: userId,
     created_at: new Date(),
   };
   await db.collection('machines').insertOne(doc);
-  logger.info('AI', 'Created trilingual machine via AI tool', { machineId: doc._id, name: doc.name });
+  logger.info('AI', 'Created multilingual machine via AI tool', { machineId: doc._id, name: doc.name });
   return { machine: doc, created: true };
 }
 
@@ -234,10 +237,12 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       title_en: tr.en.steps?.[idx] || s,
       title_roman_ur: tr.roman_ur.steps?.[idx] || s,
       title_ur: tr.ur.steps?.[idx] || s,
+      title_ja: tr.ja?.steps?.[idx] || s,
       instruction_en: '',
       instruction_roman_ur: '',
       instruction_ur: '',
-      keywords: [tr.en.steps?.[idx], tr.roman_ur.steps?.[idx], tr.ur.steps?.[idx]].filter(Boolean).join(', ').toLowerCase(),
+      instruction_ja: '',
+      keywords: [tr.en.steps?.[idx], tr.roman_ur.steps?.[idx], tr.ur.steps?.[idx], tr.ja?.steps?.[idx]].filter(Boolean).join(', ').toLowerCase(),
     }));
     const doc = {
       _id: `tpl_${crypto.randomUUID()}`,
@@ -245,7 +250,8 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       title_en: tr.en.title || rawTitle,
       title_roman_ur: tr.roman_ur.title || rawTitle,
       title_ur: tr.ur.title || rawTitle,
-      keywords: [args.keywords, tr.en.title, tr.roman_ur.title, tr.ur.title].filter(Boolean).join(', ').slice(0, 350),
+      title_ja: tr.ja?.title || rawTitle,
+      keywords: [args.keywords, tr.en.title, tr.roman_ur.title, tr.ur.title, tr.ja?.title].filter(Boolean).join(', ').slice(0, 400),
       steps,
       i18n: tr,
       created_at: new Date(),
@@ -311,6 +317,7 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       const uniqueEn = [];
       const uniqueRoman = [];
       const uniqueUr = [];
+      const uniqueJa = [];
       const seen = new Set();
 
       const totalSteps = checkedList.length + 1;
@@ -319,12 +326,14 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
         const sEn = isRoot ? repairI18n.en.root_cause_text : repairI18n.en.steps_checked?.[i] || checkedList[i];
         const sRom = isRoot ? repairI18n.roman_ur.root_cause_text : repairI18n.roman_ur.steps_checked?.[i] || checkedList[i];
         const sUr = isRoot ? repairI18n.ur.root_cause_text : repairI18n.ur.steps_checked?.[i] || checkedList[i];
+        const sJa = isRoot ? repairI18n.ja?.root_cause_text : repairI18n.ja?.steps_checked?.[i] || checkedList[i];
         const key = String(sEn || '').trim().toLowerCase();
         if (key && !seen.has(key)) {
           seen.add(key);
           uniqueEn.push(sEn);
           uniqueRoman.push(sRom || sEn);
           uniqueUr.push(sUr || sEn);
+          uniqueJa.push(sJa || sEn);
         }
       }
 
@@ -334,10 +343,12 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
         title_en: s,
         title_roman_ur: uniqueRoman[idx],
         title_ur: uniqueUr[idx],
+        title_ja: uniqueJa[idx],
         instruction_en: '',
         instruction_roman_ur: '',
         instruction_ur: '',
-        keywords: [s, uniqueRoman[idx], uniqueUr[idx]].join(', ').toLowerCase(),
+        instruction_ja: '',
+        keywords: [s, uniqueRoman[idx], uniqueUr[idx], uniqueJa[idx]].join(', ').toLowerCase(),
       }));
 
       const code =
@@ -354,17 +365,25 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
         title_en: repairI18n.en.symptom_text.slice(0, 120),
         title_roman_ur: repairI18n.roman_ur.symptom_text.slice(0, 120),
         title_ur: repairI18n.ur.symptom_text.slice(0, 120),
+        title_ja: (repairI18n.ja?.symptom_text || repairI18n.en.symptom_text).slice(0, 120),
         keywords: [
           repairI18n.en.symptom_text,
           repairI18n.roman_ur.symptom_text,
           repairI18n.ur.symptom_text,
+          repairI18n.ja?.symptom_text,
           repairI18n.en.root_cause_text,
         ]
+          .filter(Boolean)
           .join(', ')
           .toLowerCase()
-          .slice(0, 350),
+          .slice(0, 400),
         steps: stepDocs,
-        i18n: { en: { title: repairI18n.en.symptom_text }, roman_ur: { title: repairI18n.roman_ur.symptom_text }, ur: { title: repairI18n.ur.symptom_text } },
+        i18n: {
+          en: { title: repairI18n.en.symptom_text },
+          roman_ur: { title: repairI18n.roman_ur.symptom_text },
+          ur: { title: repairI18n.ur.symptom_text },
+          ja: { title: repairI18n.ja?.symptom_text || repairI18n.en.symptom_text },
+        },
         created_at: new Date(),
       };
       await db.collection('diagnostic_templates').insertOne(template);
@@ -379,14 +398,18 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
           title_en: repairI18n.en.root_cause_text.slice(0, 160),
           title_roman_ur: repairI18n.roman_ur.root_cause_text.slice(0, 160),
           title_ur: repairI18n.ur.root_cause_text.slice(0, 160),
+          title_ja: (repairI18n.ja?.root_cause_text || repairI18n.en.root_cause_text).slice(0, 160),
           instruction_en: '',
           instruction_roman_ur: '',
           instruction_ur: '',
+          instruction_ja: '',
           keywords: [
             repairI18n.en.root_cause_text,
             repairI18n.roman_ur.root_cause_text,
             repairI18n.ur.root_cause_text,
+            repairI18n.ja?.root_cause_text,
           ]
+            .filter(Boolean)
             .join(', ')
             .toLowerCase(),
         };
@@ -423,7 +446,7 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       machineName: pickLocalizedField(machine, 'name', lang, machine.name),
     };
 
-    logger.info('AI', 'Trilingual repair & checked steps logged via AI tool', {
+    logger.info('AI', 'Multilingual repair & checked steps logged via AI tool', {
       logId,
       machine: machine.name,
       machineCreated,
@@ -453,7 +476,7 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       .limit(15)
       .toArray();
 
-    // Ensure every log has trilingual i18n translations (auto-backfills legacy records!)
+    // Ensure every log has multilingual i18n translations (auto-backfills legacy records!)
     const logs = await Promise.all(
       rawLogs.map((l) =>
         ensureDocTrilingual(logsCol, l, (doc) => ({
@@ -521,7 +544,8 @@ export async function runAiAssistant(user, message, activeContext = {}) {
   }
 
   const db = await getDb();
-  const lang = detectLanguage(message, user.preferred_lang || 'auto');
+  const effectivePreferredLang = activeContext.preferredLang || user.preferred_lang || 'auto';
+  const lang = detectLanguage(message, effectivePreferredLang);
 
   const [machines, templates, recentMsgs] = await Promise.all([
     db.collection('machines').find({}).sort({ created_at: 1 }).toArray(),
@@ -539,11 +563,13 @@ export async function runAiAssistant(user, message, activeContext = {}) {
     .join('\n');
 
   const templateSummary = templates
-    .map((t) => `- ${t.title_en} / ${t.title_roman_ur} / ${t.title_ur} (steps: ${(t.steps || []).map((s) => s.title_en).join(' -> ')})`)
+    .map((t) => `- ${t.title_en} / ${t.title_roman_ur} / ${t.title_ur} / ${t.title_ja || ''} (steps: ${(t.steps || []).map((s) => s.title_en).join(' -> ')})`)
     .join('\n');
 
   const langInstruction =
-    lang === 'ur'
+    lang === 'ja'
+      ? 'Reply strictly in natural, polite Japanese (日本語).'
+      : lang === 'ur'
       ? 'Reply strictly in natural Urdu script (اردو).'
       : lang === 'roman_ur'
       ? 'Reply strictly in natural, friendly Roman Urdu.'
@@ -557,10 +583,11 @@ STRICT RULES:
    - In English: "I cannot do this. I only help with FixTrack machines, repairs, and diagnostics."
    - In Roman Urdu: "Main ye nahi kar sakta. Main sirf FixTrack machines, repairs aur diagnostics mein madad kar sakta hoon."
    - In Urdu: "میں یہ نہیں کر سکتا۔ میں صرف FixTrack مشینوں، مرمت اور تشخیص میں مدد کر سکتا ہوں۔"
+   - In Japanese: "申し訳ありませんが、これは対応できません。FixTrackの機械、修理、診断のみサポートしています。"
 3. ALWAYS execute the matching tool for valid FixTrack commands—never pretend you saved or opened something without calling the tool!
 4. When the user mentions a new machine, call \`create_machine\` (or \`log_repair\` if they also report a problem/fix on it—\`log_repair\` auto-creates the machine).
 5. When the user reports what they checked and how they fixed a problem, ALWAYS call \`log_repair\` with ALL \`steps_checked\`, \`root_cause\`, and \`fix_applied\`.
-6. When the user asks about past problems on a machine (e.g. "tell me the problems that were on this machine before", "pehle kya maslay aaye thay"), ALWAYS call \`get_machine_history\` and give a 1-sentence summary (the UI renders the full expandable accordion list automatically!).
+6. When the user asks about past problems on a machine (e.g. "tell me the problems that were on this machine before", "pehle kya maslay aaye thay", "過去の故障履歴を見せて"), ALWAYS call \`get_machine_history\` and give a 1-sentence summary (the UI renders the full expandable accordion list automatically!).
 7. When the user asks to open a page or switch language, call \`control_website\`.
 8. Keep your text reply ultra-short (1–2 sentences) because this is a voice-first command overlay, not a long chat.
 

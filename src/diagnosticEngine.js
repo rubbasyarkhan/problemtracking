@@ -3,6 +3,7 @@ import { getDb } from './db.js';
 import { logger } from './logger.js';
 
 const URDU_SCRIPT_REGEX = /[\u0600-\u06FF]/;
+const JAPANESE_SCRIPT_REGEX = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/;
 
 const ROMAN_URDU_WORDS = new Set([
   'nahi', 'nhi', 'nai', 'nahe', 'hai', 'hain', 'he', 'tha', 'thi', 'the',
@@ -31,28 +32,43 @@ const FIX_INTENT_KEYWORDS = [
   'theek ho gaya', 'thik ho gaya', 'theek kar', 'change kar', 'badal diya', 'badla',
   'laga diya', 'lagaya', 'saaf kar', 'kharab tha', 'jam tha', 'chal gaya', 'chal raha hai',
   'chal para', 'ho gaya', 'kardiya', 'kar diya', 'حل ہو گیا', 'ٹھیک ہو گیا', 'بدل دیا',
-  'لگا دیا', 'خراب تھا', 'چل گیا', 'صاف کر دیا', 'جام تھا'
+  'لگا دیا', 'خراب تھا', 'چل گیا', 'صاف کر دیا', 'جام تھا',
+  '修理した', '直った', '交換した', '解決した'
 ];
 
 const HISTORY_INTENT_KEYWORDS = [
   'history', 'past', 'previous', 'before', 'last time', 'log', 'logs', 'record',
-  'pichli', 'pichla', 'pehle', 'pehle kya', 'dikhao', 'ہسٹری', 'پچھلی', 'پہلے', 'ریکارڈ'
+  'pichli', 'pichla', 'pehle', 'pehle kya', 'dikhao', 'ہسٹری', 'پچھلی', 'پہلے', 'ریکارڈ',
+  '履歴', '過去', '前回'
 ];
 
 export function detectLanguage(text, preferredLang = 'auto') {
   const clean = (text || '').trim();
   const lower = clean.toLowerCase();
 
-  if (/(speak|reply|talk|switch|change).*(english)|\bin english\b|english mein|انگریزی میں/i.test(clean)) {
+  // 1. Explicit in-message language switch request always wins
+  if (/(speak|reply|talk|switch|change).*(japanese|nihongo)|\bin japanese\b|japanese mein|جاپانی میں|日本語で|日本語に/i.test(clean)) {
+    return 'ja';
+  }
+  if (/(speak|reply|talk|switch|change).*(english)|\bin english\b|english mein|انگریزی میں|英語で|英語に/i.test(clean)) {
     return 'en';
   }
   if (/roman\s*urdu/i.test(clean)) {
     return 'roman_ur';
   }
-  if (/(speak|reply|talk|switch|change).*(urdu)|اردو میں/i.test(clean)) {
+  if (/(speak|reply|talk|switch|change).*(urdu)|اردو میں|ウルドゥー語で/i.test(clean)) {
     return URDU_SCRIPT_REGEX.test(clean) ? 'ur' : 'roman_ur';
   }
 
+  // 2. If user explicitly selected a language in the UI (not 'auto'), ALWAYS honor it!
+  if (preferredLang && preferredLang !== 'auto' && ['en', 'roman_ur', 'ur', 'ja'].includes(preferredLang)) {
+    return preferredLang;
+  }
+
+  // 3. Auto-detect when preferredLang === 'auto'
+  if (JAPANESE_SCRIPT_REGEX.test(clean)) {
+    return 'ja';
+  }
   if (URDU_SCRIPT_REGEX.test(clean)) {
     return 'ur';
   }
@@ -69,10 +85,6 @@ export function detectLanguage(text, preferredLang = 'auto') {
     return 'roman_ur';
   }
 
-  if (preferredLang && preferredLang !== 'auto') {
-    return preferredLang;
-  }
-
   return 'en';
 }
 
@@ -81,6 +93,11 @@ export function formatRelativeDays(dateVal, lang) {
   const dt = dateVal instanceof Date ? dateVal : new Date(dateVal);
   const diffDays = Math.max(0, Math.floor((Date.now() - dt.getTime()) / (1000 * 60 * 60 * 24)));
 
+  if (lang === 'ja') {
+    if (diffDays === 0) return '今日';
+    if (diffDays === 1) return '昨日';
+    return `${diffDays}日前`;
+  }
   if (lang === 'ur') {
     if (diffDays === 0) return 'آج';
     if (diffDays === 1) return 'کل';
@@ -97,6 +114,9 @@ export function formatRelativeDays(dateVal, lang) {
 }
 
 export function getStepText(step, lang) {
+  if (lang === 'ja') {
+    return { title: step.title_ja || step.title_en, instruction: step.instruction_ja || step.instruction_en };
+  }
   if (lang === 'ur') {
     return { title: step.title_ur || step.title_en, instruction: step.instruction_ur || step.instruction_en };
   }
@@ -107,6 +127,7 @@ export function getStepText(step, lang) {
 }
 
 export function getTemplateTitle(tpl, lang) {
+  if (lang === 'ja') return tpl.title_ja || tpl.title_en;
   if (lang === 'ur') return tpl.title_ur || tpl.title_en;
   if (lang === 'roman_ur') return tpl.title_roman_ur || tpl.title_en;
   return tpl.title_en;
@@ -166,6 +187,7 @@ export function findTemplateInText(text, templates) {
       tpl.title_en,
       tpl.title_roman_ur,
       tpl.title_ur,
+      tpl.title_ja,
       ...(tpl.keywords || '').split(','),
     ]
       .map((k) => k.trim().toLowerCase())
@@ -195,6 +217,7 @@ export function findMatchingStepInText(text, steps) {
       step.title_en,
       step.title_roman_ur,
       step.title_ur,
+      step.title_ja,
       ...(step.keywords || '').split(','),
     ]
       .map((k) => k.trim().toLowerCase())
@@ -329,7 +352,8 @@ export async function getPrioritizedSteps(machineId, templateId, lang = 'en') {
 
 export async function processChatMessage(user, message, activeContext = {}) {
   const db = await getDb();
-  const lang = detectLanguage(message, user.preferred_lang || 'auto');
+  const effectivePreferredLang = activeContext.preferredLang || user.preferred_lang || 'auto';
+  const lang = detectLanguage(message, effectivePreferredLang);
   const lower = (message || '').toLowerCase();
 
   const machines = await db.collection('machines').find({}).sort({ created_at: 1 }).toArray();

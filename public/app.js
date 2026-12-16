@@ -134,6 +134,43 @@ const I18N = {
     step2Label: 'مرحلہ 2 — مسئلہ منتخب کریں',
     pickMachineFirst: 'پہلے اوپر سے مشین منتخب کریں، پھر مسئلہ چنیں۔',
   },
+  ja: {
+    navDiagnose: '機械の修理',
+    navMachines: '機械一覧',
+    navSops: '点検手順',
+    titleDiagnose: '機械の診断',
+    titleMachines: '機械と修理履歴',
+    titleSops: '点検手順一覧',
+    quickMachines: '機械:',
+    sopsHint: '問題ごとの標準点検手順です。FixTrackは過去の故障原因を自動で手順1に表示します。',
+    inputPlaceholder: '話すか入力してください... (例: ABC機械のファンが動かない)',
+    searchMachinesPlaceholder: '機械名や場所で検索...',
+    addMachineBtn: '+ 機械を追加',
+    addProblemBtn: '+ 新しい問題',
+    addMachineTitle: '新しい機械を追加',
+    addProblemTitle: '新しい点検手順',
+    saveFixTitle: '修理履歴を保存',
+    fixNoteLabel: 'どのように修理しましたか？（任意）',
+    saveFixBtn: '✓ 修理を保存',
+    startDiagnosisMachine: 'この機械の診断を開始',
+    passBtn: '✓ 問題なし — 次へ',
+    faultBtn: '🔧 故障を発見',
+    listenBtn: '読み上げ',
+    pastCause: '過去の故障',
+    modelCause: '同機種で頻発',
+    repeatBanner: '再発アラート — 電圧や過熱など根本原因を確認してください',
+    noRepairs: '修理履歴はまだありません',
+    fixesCount: '件の修理',
+    topFaultLabel: '主な故障',
+    viewHistory: '履歴',
+    diagnoseNow: '点検する',
+    heroTitle: 'どの機械を修理しますか？',
+    heroSub: 'マイクを押して話しかけるか、下のボタンから機械を選んでください。',
+    heroMicBtn: 'マイクを押して話す (日本語 / EN / اردو)',
+    step1Label: 'ステップ 1 — 機械を選択',
+    step2Label: 'ステップ 2 — 問題を選択',
+    pickMachineFirst: 'まず上の機械を選び、次に問題を選択してください。',
+  },
 };
 
 function t(key, langOverride) {
@@ -142,6 +179,7 @@ function t(key, langOverride) {
 }
 
 function langLabel(lang) {
+  if (lang === 'ja') return '日本語';
   if (lang === 'ur') return 'اردو';
   if (lang === 'roman_ur') return 'Roman Urdu';
   if (lang === 'en') return 'English';
@@ -408,14 +446,18 @@ function renderChatFeed() {
     home.className = `clean-home ${isRtl ? 'rtl' : ''}`;
 
     const browseLabel =
-      lang === 'ur'
+      lang === 'ja'
+        ? '機械一覧と履歴を見る →'
+        : lang === 'ur'
         ? 'مشینیں اور ہسٹری دیکھیں ←'
         : lang === 'roman_ur'
         ? 'Machines aur History Dekhein →'
         : 'Browse Machines & History →';
 
     const subText =
-      lang === 'ur'
+      lang === 'ja'
+        ? 'マイクを押して自由に話してください — 話し終わったら送信を押してください。'
+        : lang === 'ur'
         ? 'مائیک دبائیں اور آرام سے بولیں — بولنا مکمل ہونے پر Send دبائیں۔'
         : lang === 'roman_ur'
         ? 'Mic dabayein aur aaram se bolein — baat poori hone par Send dabayein.'
@@ -619,12 +661,15 @@ async function sendChatMessage(rawText) {
       method: 'POST',
       body: JSON.stringify({
         message: text,
-        activeContext: state.activeContext,
+        activeContext: {
+          ...state.activeContext,
+          preferredLang: state.preferredLang,
+        },
       }),
     });
 
-    // Dynamically switch UI language to match user's conversation language!
-    if (data.detectedLanguage) {
+    // Only auto-switch UI language when in 'auto' mode; otherwise honor user's chosen language
+    if (data.detectedLanguage && state.preferredLang === 'auto') {
       state.activeLang = data.detectedLanguage;
       applyLanguageUI();
     }
@@ -695,10 +740,19 @@ async function executeUiActions(actions) {
         navigated = true;
         break;
       case 'switch_language':
-        if (['auto', 'en', 'roman_ur', 'ur'].includes(act.language)) {
+        if (['auto', 'en', 'roman_ur', 'ur', 'ja'].includes(act.language)) {
           state.preferredLang = act.language;
           if (act.language !== 'auto') state.activeLang = act.language;
+          syncVoiceLangFromPreferred(act.language);
           applyLanguageUI();
+          try {
+            await api('/api/auth/language', {
+              method: 'PATCH',
+              body: JSON.stringify({ preferred_lang: act.language }),
+            });
+          } catch {
+            // ignore if offline
+          }
           await Promise.all([loadMachines(), loadTemplates()]);
           if (state.currentView === 'machines') renderMachines();
           if (state.currentView === 'sops') renderTemplates();
@@ -745,7 +799,9 @@ async function handleResolveSubmit(e) {
     if (state.currentView === 'machine-task' && resolved) {
       const banner = $('task-saved-banner');
       banner.textContent =
-        state.activeLang === 'ur'
+        state.activeLang === 'ja'
+          ? `✅ ${resolved.machineName} の修理を保存しました！次回はこの手順が最初に表示されます。`
+          : state.activeLang === 'ur'
           ? `✅ ${resolved.machineName} کی مرمت محفوظ ہو گئی! اگلی بار یہی سٹیپ سب سے پہلے آئے گا۔`
           : state.activeLang === 'roman_ur'
           ? `✅ ${resolved.machineName} ki repair save ho gayi! Agli baar yahi step sab se pehle aayega.`
@@ -822,14 +878,38 @@ function hideVoiceBanner() {
   if ($('ai-voice-status')) $('ai-voice-status').classList.add('hidden');
 }
 
+function voiceLangLabel(vLang = state.voiceLang) {
+  if (vLang === 'ja-JP') return '日本語';
+  if (vLang === 'ur-PK') return 'اردو';
+  return 'EN';
+}
+
+function cycleVoiceLang() {
+  if (state.voiceLang === 'ur-PK') state.voiceLang = 'en-US';
+  else if (state.voiceLang === 'en-US') state.voiceLang = 'ja-JP';
+  else state.voiceLang = 'ur-PK';
+  updateVoiceLangButton();
+}
+
+function syncVoiceLangFromPreferred(lang) {
+  if (lang === 'ur') state.voiceLang = 'ur-PK';
+  else if (lang === 'en') state.voiceLang = 'en-US';
+  else if (lang === 'ja') state.voiceLang = 'ja-JP';
+  updateVoiceLangButton();
+}
+
 function updateVoiceLangButton() {
+  const label = voiceLangLabel(state.voiceLang);
   const btn = $('voice-lang-toggle');
-  if (!btn) return;
-  btn.textContent = state.voiceLang === 'ur-PK' ? 'اردو' : 'EN';
-  btn.title =
-    state.voiceLang === 'ur-PK'
-      ? 'Voice language: Urdu (ur-PK) — Click to switch to English'
-      : 'Voice language: English (en-US) — Click to switch to Urdu';
+  if (btn) {
+    btn.textContent = label;
+    btn.title = `Voice language: ${label} (${state.voiceLang}) — Click to switch`;
+  }
+  const aiBtn = $('ai-voice-lang-btn');
+  if (aiBtn) {
+    aiBtn.textContent = label;
+    aiBtn.title = `Voice language: ${label} (${state.voiceLang}) — Click to switch`;
+  }
 }
 
 function setupVoiceRecognition() {
@@ -856,26 +936,37 @@ function setupVoiceRecognition() {
 
 function formatVoiceErrorMessage(errorCode) {
   const isUrdu = state.voiceLang === 'ur-PK';
+  const isJa = state.voiceLang === 'ja-JP';
   switch (errorCode) {
     case 'not-allowed':
     case 'service-not-allowed':
-      return isUrdu
+      return isJa
+        ? 'マイクの許可がありません。ブラウザでマイクを許可してください。'
+        : isUrdu
         ? 'مائیکروفون کی اجازت نہیں ملی۔ براؤزر میں Microphone Allow کریں۔'
         : 'Microphone permission denied. Please allow microphone access in your browser.';
     case 'audio-capture':
-      return isUrdu
+      return isJa
+        ? 'マイクが見つかりません。マイクを確認するか入力してください。'
+        : isUrdu
         ? 'کوئی مائیکروفون نہیں ملا۔ مائیک چیک کریں یا ٹائپ کریں۔'
         : 'No microphone detected on this device. Please check your mic or type instead.';
     case 'no-speech':
-      return isUrdu
+      return isJa
+        ? '音声が検出されませんでした。マイクを押してはっきり話してください。'
+        : isUrdu
         ? 'آواز سنائی نہیں دی۔ دوبارہ مائیک دبا کر صاف بولیں۔'
         : 'No speech detected. Tap the mic and speak clearly.';
     case 'network':
-      return isUrdu
+      return isJa
+        ? '音声認識にはインターネット接続が必要です。接続を確認してください。'
+        : isUrdu
         ? 'وائس سروس کے لیے انٹرنیٹ کنکشن ضروری ہے۔ براہ کرم انٹرنیٹ چیک کریں۔'
         : 'Speech recognition requires an active internet connection. Please check your network.';
     default:
-      return isUrdu
+      return isJa
+        ? `音声エラー (${errorCode})。もう一度試すか入力してください。`
+        : isUrdu
         ? `وائس میں مسئلہ آیا (${errorCode})۔ دوبارہ کوشش کریں یا ٹائپ کریں۔`
         : `Voice input error (${errorCode}). Please try again or type your message.`;
   }
@@ -884,6 +975,29 @@ function formatVoiceErrorMessage(errorCode) {
 let voiceSessionCounter = 0;
 let committedVoiceText = '';
 let voiceRestartTimer = null;
+let realtimeRunTimer = null;
+let isRunningVoiceCommand = false;
+let langSwitchTimer = null;
+
+function clearRealtimeRunTimer() {
+  if (realtimeRunTimer) {
+    clearTimeout(realtimeRunTimer);
+    realtimeRunTimer = null;
+  }
+}
+
+function scheduleRealtimeVoiceRun() {
+  clearRealtimeRunTimer();
+  if (!isAiDrawerOpen() || isRunningVoiceCommand) return;
+  realtimeRunTimer = setTimeout(() => {
+    realtimeRunTimer = null;
+    if (!isAiDrawerOpen() || isRunningVoiceCommand) return;
+    const text = ($('ai-chat-input')?.value || '').trim();
+    if (text) {
+      runVoiceCommand();
+    }
+  }, 1800);
+}
 
 function cleanupRecognitionInstance(rec) {
   if (!rec) return;
@@ -905,7 +1019,9 @@ function launchRecognitionSession(isAutoRestart = false) {
   if (!SpeechRecognition) {
     clientLog('warn', 'VOICE', 'SpeechRecognition API unavailable in this browser');
     showVoiceBanner(
-      state.voiceLang === 'ur-PK'
+      state.voiceLang === 'ja-JP'
+        ? 'このブラウザは音声入力に対応していません。ChromeまたはEdgeを使用してください。'
+        : state.voiceLang === 'ur-PK'
         ? 'اس براؤزر میں وائس سپورٹ نہیں ہے۔ Chrome یا Edge استعمال کریں۔'
         : 'Voice input is not supported in this browser. Use Chrome, Edge, or Safari.',
       'error',
@@ -922,7 +1038,7 @@ function launchRecognitionSession(isAutoRestart = false) {
 
   const sessionId = ++voiceSessionCounter;
   const recognition = new SpeechRecognition();
-  recognition.lang = state.voiceLang; // 'ur-PK' or 'en-US'
+  recognition.lang = state.voiceLang; // 'ur-PK', 'en-US', or 'ja-JP'
   recognition.continuous = true;
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
@@ -934,10 +1050,18 @@ function launchRecognitionSession(isAutoRestart = false) {
     state.isRecording = true;
     $('mic-btn').classList.add('recording');
     if ($('ai-mic-btn')) $('ai-mic-btn').classList.add('recording');
-    const listenMsg =
-      state.voiceLang === 'ur-PK'
-        ? 'سن رہا ہوں (اردو)... آرام سے بولیں، مکمل ہونے پر Send دبائیں'
-        : 'Listening (English)... Pause anytime, press Send when done';
+    const inAi = isAiDrawerOpen();
+    const listenMsg = inAi
+      ? state.voiceLang === 'ja-JP'
+        ? '聞いています (日本語)... 話し終わると自動で実行されます'
+        : state.voiceLang === 'ur-PK'
+        ? 'سن رہا ہوں (اردو)... بول کر رکیں، خود بخود عمل ہو جائے گا'
+        : 'Listening... speak and pause to run automatically'
+      : state.voiceLang === 'ja-JP'
+      ? '聞いています (日本語)... 終わったら送信を押してください'
+      : state.voiceLang === 'ur-PK'
+      ? 'سن رہا ہوں (اردو)... آرام سے بولیں، مکمل ہونے پر Send دبائیں'
+      : 'Listening (English)... Pause anytime, press Send when done';
     showVoiceBanner(listenMsg, 'recording');
     if (!isAutoRestart) {
       clientLog('info', 'VOICE', 'Continuous speech recognition started', {
@@ -972,6 +1096,11 @@ function launchRecognitionSession(isAutoRestart = false) {
       targetInput.value = fullText;
       targetInput.dir = state.voiceLang === 'ur-PK' ? 'rtl' : 'ltr';
     }
+
+    // Real-time auto-execution in Gemini Voice Overlay after natural ~1.8s pause!
+    if (isAiDrawerOpen() && fullText) {
+      scheduleRealtimeVoiceRun();
+    }
   };
 
   recognition.onerror = (event) => {
@@ -990,6 +1119,7 @@ function launchRecognitionSession(isAutoRestart = false) {
 
     if (event.error !== 'aborted') {
       state.userWantsRecording = false;
+      clearRealtimeRunTimer();
       stopRecordingUI();
       if (state.recognition === recognition) state.recognition = null;
       showVoiceBanner(formatVoiceErrorMessage(event.error), 'error', 6000);
@@ -1039,6 +1169,7 @@ function startVoiceRecognition() {
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
+  clearRealtimeRunTimer();
   if (voiceRestartTimer) {
     clearTimeout(voiceRestartTimer);
     voiceRestartTimer = null;
@@ -1051,6 +1182,7 @@ function startVoiceRecognition() {
 
 function stopVoiceRecording(reason = 'manual_stop') {
   state.userWantsRecording = false;
+  clearRealtimeRunTimer();
   if (voiceRestartTimer) {
     clearTimeout(voiceRestartTimer);
     voiceRestartTimer = null;
@@ -1086,6 +1218,13 @@ function pickBestVoice(lang) {
   const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices() || [];
   if (!voices.length) return null;
 
+  if (lang === 'ja') {
+    return (
+      voices.find((v) => /^ja-JP/i.test(v.lang)) ||
+      voices.find((v) => /^ja/i.test(v.lang)) ||
+      null
+    );
+  }
   if (lang === 'ur') {
     return (
       voices.find((v) => /^ur-PK/i.test(v.lang)) ||
@@ -1140,7 +1279,7 @@ function speakText(text, lang, buttonEl = null) {
     utter.voice = voice;
     utter.lang = voice.lang;
   } else {
-    utter.lang = lang === 'ur' ? 'ur-PK' : 'en-US';
+    utter.lang = lang === 'ja' ? 'ja-JP' : lang === 'ur' ? 'ur-PK' : 'en-US';
   }
   utter.rate = lang === 'ur' ? 0.95 : 1.0;
 
@@ -1201,7 +1340,9 @@ function renderMachines() {
     card.className = 'machine-card';
 
     const faultTitle = m.topFault
-      ? state.activeLang === 'ur'
+      ? state.activeLang === 'ja'
+        ? m.topFault.title_ja || m.topFault.title_en
+        : state.activeLang === 'ur'
         ? m.topFault.title_ur
         : state.activeLang === 'roman_ur'
         ? m.topFault.title_roman_ur
@@ -1314,7 +1455,7 @@ async function openMachineHistory(machineId) {
       problem: l.symptom_text || 'Machine Issue',
       root_cause:
         l.root_cause_text ||
-        (lang === 'ur' ? l.step_ur : lang === 'roman_ur' ? l.step_roman_ur : l.step_en) ||
+        (lang === 'ja' ? l.step_ja : lang === 'ur' ? l.step_ur : lang === 'roman_ur' ? l.step_roman_ur : l.step_en) ||
         '—',
       fix: l.fix_applied || '',
       steps_checked: Array.isArray(l.steps_checked) ? l.steps_checked : [],
@@ -1366,7 +1507,9 @@ function renderTemplates() {
     card.className = 'template-card';
 
     const title =
-      state.activeLang === 'ur'
+      state.activeLang === 'ja'
+        ? tpl.title_ja || tpl.title_en
+        : state.activeLang === 'ur'
         ? tpl.title_ur
         : state.activeLang === 'roman_ur'
         ? tpl.title_roman_ur
@@ -1375,7 +1518,9 @@ function renderTemplates() {
     const stepsHtml = (tpl.steps || [])
       .map((s, idx) => {
         const sTitle =
-          state.activeLang === 'ur'
+          state.activeLang === 'ja'
+            ? s.title_ja || s.title_en
+            : state.activeLang === 'ur'
             ? s.title_ur
             : state.activeLang === 'roman_ur'
             ? s.title_roman_ur
@@ -1508,21 +1653,25 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('task-back-btn').addEventListener('click', () => switchView('machines'));
 
-  // Language switcher — converts all UI AND user data into EN / Roman Urdu / Urdu!
+  // Language switcher — converts all UI AND user data into EN / Roman Urdu / Urdu / Japanese!
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const lang = btn.dataset.lang;
       state.preferredLang = lang;
       if (lang !== 'auto') state.activeLang = lang;
-      if (lang === 'ur') {
-        state.voiceLang = 'ur-PK';
-        updateVoiceLangButton();
-      } else if (lang === 'en') {
-        state.voiceLang = 'en-US';
-        updateVoiceLangButton();
-      }
+      syncVoiceLangFromPreferred(lang);
       clientLog('info', 'UI', 'Language switched', { preferredLang: lang, voiceLang: state.voiceLang });
       applyLanguageUI();
+
+      // Persist immediately so AI calls always see the selected language
+      try {
+        await api('/api/auth/language', {
+          method: 'PATCH',
+          body: JSON.stringify({ preferred_lang: lang }),
+        });
+      } catch {
+        // ignore if offline
+      }
 
       // Reload localized data from MongoDB for the newly selected language
       await Promise.all([loadMachines(), loadTemplates()]);
@@ -1536,14 +1685,6 @@ document.addEventListener('DOMContentLoaded', () => {
         !$('modal-machine-history').classList.contains('hidden')
       ) {
         openMachineHistory(state.openHistoryMachineId);
-      }
-      try {
-        await api('/api/auth/language', {
-          method: 'PATCH',
-          body: JSON.stringify({ preferred_lang: lang }),
-        });
-      } catch {
-        // ignore if offline
       }
     });
   });
@@ -1570,14 +1711,15 @@ document.addEventListener('DOMContentLoaded', () => {
     clientLog('info', 'CHAT', 'Conversation cleared');
   });
 
-  // Voice controls
+  // Voice controls (3-way toggle: Urdu -> English -> Japanese)
   $('mic-btn').addEventListener('click', toggleRecording);
   $('voice-lang-toggle').addEventListener('click', () => {
-    state.voiceLang = state.voiceLang === 'ur-PK' ? 'en-US' : 'ur-PK';
-    updateVoiceLangButton();
+    cycleVoiceLang();
     clientLog('info', 'VOICE', 'Voice input language toggled', { voiceLang: state.voiceLang });
     showVoiceBanner(
-      state.voiceLang === 'ur-PK'
+      state.voiceLang === 'ja-JP'
+        ? '音声入力: 日本語 (ja-JP)'
+        : state.voiceLang === 'ur-PK'
         ? 'Voice input set to Urdu (اردو)'
         : 'Voice input set to English (EN)',
       'info',
@@ -1605,14 +1747,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Draggable Gemini-Style Floating AI Orb & Native Voice Sheet wiring
+  // Draggable Gemini-Style Floating AI Orb & Native Real-Time Voice Sheet wiring
   setupDraggableFab();
   $('ai-drawer-close').addEventListener('click', closeAiDrawer);
   $('ai-drawer-backdrop').addEventListener('click', (e) => {
     if (e.target === $('ai-drawer-backdrop')) closeAiDrawer();
   });
 
-  $('ai-send-btn').addEventListener('click', () => runVoiceCommand());
   $('ai-chat-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -1627,15 +1768,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('ai-voice-lang-btn').addEventListener('click', () => {
     const wasRecording = state.userWantsRecording;
-    if (wasRecording) stopVoiceRecording('lang_switch');
-    state.voiceLang = state.voiceLang === 'ur-PK' ? 'en-US' : 'ur-PK';
-    updateVoiceLangButton();
-    if ($('ai-voice-lang-btn')) {
-      $('ai-voice-lang-btn').textContent = state.voiceLang === 'ur-PK' ? 'اردو' : 'EN';
+    if (langSwitchTimer) {
+      clearTimeout(langSwitchTimer);
+      langSwitchTimer = null;
     }
+    if (wasRecording) stopVoiceRecording('lang_switch');
+    cycleVoiceLang();
     if (wasRecording) {
-      startVoiceRecognition();
-      updateGeminiOrbState('listening');
+      langSwitchTimer = setTimeout(() => {
+        langSwitchTimer = null;
+        if (isAiDrawerOpen()) {
+          startVoiceRecognition();
+          updateGeminiOrbState('listening');
+        }
+      }, 140);
     }
   });
 
@@ -1740,7 +1886,7 @@ function clampFabPosition(left, top, fab) {
   };
 }
 
-// ── Native Gemini Voice Command Overlay (No Chat Thread) ─────────────────────
+// ── Native Gemini Real-Time Voice Command Overlay (No Chat Thread) ───────────
 function isAiDrawerOpen() {
   const el = $('ai-drawer-backdrop');
   return Boolean(el && !el.classList.contains('hidden'));
@@ -1753,12 +1899,26 @@ function updateGeminiOrbState(mode) {
   orb.classList.add(mode);
 }
 
+function updateRealtimeHintText() {
+  const hint = $('ai-realtime-hint');
+  if (!hint) return;
+  const lang = state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang;
+  if (lang === 'ja') {
+    hint.textContent = '話して少し待つと自動で実行されます';
+  } else if (lang === 'ur') {
+    hint.textContent = 'بول کر رکیں — خود بخود عمل ہو جائے گا';
+  } else if (lang === 'roman_ur') {
+    hint.textContent = 'Bol kar rukein — khud hi run ho jayega';
+  } else {
+    hint.textContent = 'Speak & pause — runs automatically';
+  }
+}
+
 function openAiDrawer() {
   $('ai-drawer-backdrop').classList.remove('hidden');
   if ($('gemini-voice-sheet')) $('gemini-voice-sheet').classList.remove('has-result');
-  if ($('ai-voice-lang-btn')) {
-    $('ai-voice-lang-btn').textContent = state.voiceLang === 'ur-PK' ? 'اردو' : 'EN';
-  }
+  syncVoiceLangFromPreferred(state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang);
+  updateRealtimeHintText();
   $('ai-chat-input').value = '';
   $('ai-result-panel').classList.add('hidden');
   $('ai-result-panel').innerHTML = '';
@@ -1769,6 +1929,11 @@ function openAiDrawer() {
 }
 
 function closeAiDrawer() {
+  clearRealtimeRunTimer();
+  if (langSwitchTimer) {
+    clearTimeout(langSwitchTimer);
+    langSwitchTimer = null;
+  }
   if (state.userWantsRecording || state.isRecording) {
     stopVoiceRecording('voice_overlay_closed');
   }
@@ -1781,6 +1946,9 @@ function renderAiDrawerFeed() {
 }
 
 async function runVoiceCommand() {
+  if (isRunningVoiceCommand) return;
+  clearRealtimeRunTimer();
+
   if (state.userWantsRecording || state.isRecording) {
     stopVoiceRecording('voice_command_run');
   }
@@ -1789,15 +1957,19 @@ async function runVoiceCommand() {
   const text = (input ? input.value : '').trim();
   if (!text) return;
 
-  const runBtn = $('ai-send-btn');
-  const runLabel = $('ai-send-label');
+  isRunningVoiceCommand = true;
   const resultPanel = $('ai-result-panel');
+  const effectiveLang = state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang;
 
-  runBtn.disabled = true;
-  runLabel.textContent = state.voiceLang === 'ur-PK' ? 'عمل ہو رہا ہے...' : 'Working...';
   updateGeminiOrbState('thinking');
   showVoiceBanner(
-    state.voiceLang === 'ur-PK' ? 'آپ کی ہدایت پر عمل ہو رہا ہے...' : 'Executing your instruction...',
+    effectiveLang === 'ja'
+      ? '指示を実行しています...'
+      : effectiveLang === 'ur'
+      ? 'آپ کی ہدایت پر عمل ہو رہا ہے...'
+      : effectiveLang === 'roman_ur'
+      ? 'Aap ki hidayat par amal ho raha hai...'
+      : 'Executing your instruction...',
     'info'
   );
 
@@ -1808,18 +1980,19 @@ async function runVoiceCommand() {
         message: text,
         activeContext: {
           ...state.activeContext,
+          preferredLang: state.preferredLang,
           machineId: state.activeTaskMachineId || state.activeContext.machineId,
         },
       }),
     });
 
-    if (data.detectedLanguage) {
+    if (data.detectedLanguage && state.preferredLang === 'auto') {
       state.activeLang = data.detectedLanguage;
       applyLanguageUI();
     }
 
     const meta = data.assistantMessage.metadata || {};
-    const lang = data.detectedLanguage || state.activeLang || 'en';
+    const lang = state.preferredLang !== 'auto' ? state.preferredLang : data.detectedLanguage || state.activeLang || 'en';
     if (meta.machineId) state.activeContext.machineId = meta.machineId;
     if (meta.templateId) state.activeContext.templateId = meta.templateId;
 
@@ -1856,6 +2029,7 @@ async function runVoiceCommand() {
 
     input.value = '';
     committedVoiceText = '';
+    updateRealtimeHintText();
     updateGeminiOrbState('idle');
     hideVoiceBanner();
   } catch (err) {
@@ -1863,8 +2037,7 @@ async function runVoiceCommand() {
     resultPanel.classList.remove('hidden');
     updateGeminiOrbState('idle');
   } finally {
-    runBtn.disabled = false;
-    runLabel.textContent = 'Done · Run';
+    isRunningVoiceCommand = false;
   }
 }
 
@@ -1876,7 +2049,9 @@ function buildHistoryAccordionElement(accordionData, lang = 'en') {
 
   const items = accordionData.items || [];
   const headerText =
-    lang === 'ur'
+    lang === 'ja'
+      ? `${accordionData.machineName} — 過去の故障履歴 (${items.length})`
+      : lang === 'ur'
       ? `${accordionData.machineName} — پرانے مسائل (${items.length})`
       : lang === 'roman_ur'
       ? `${accordionData.machineName} — Purane Maslay (${items.length})`
@@ -1891,7 +2066,9 @@ function buildHistoryAccordionElement(accordionData, lang = 'en') {
     const empty = document.createElement('div');
     empty.className = 'panel-hint';
     empty.textContent =
-      lang === 'ur'
+      lang === 'ja'
+        ? 'この機械の過去の故障履歴はまだありません。'
+        : lang === 'ur'
         ? 'اس مشین پر ابھی تک کوئی پرانا مسئلہ درج نہیں ہے۔'
         : lang === 'roman_ur'
         ? 'Is machine par abhi tak koi purana masla darj nahi hai.'
@@ -1900,9 +2077,12 @@ function buildHistoryAccordionElement(accordionData, lang = 'en') {
     return wrap;
   }
 
-  const rootLabel = lang === 'ur' ? 'اصل خرابی:' : lang === 'roman_ur' ? 'Asal Kharabi:' : 'Root Cause:';
-  const fixLabel = lang === 'ur' ? 'کیسے ٹھیک ہوا:' : lang === 'roman_ur' ? 'Kaise Theek Hua:' : 'How Fixed:';
-  const stepsLabel = lang === 'ur' ? 'چیک کیے گئے سٹیپس:' : lang === 'roman_ur' ? 'Check Kiye Gaye Steps:' : 'Steps Checked:';
+  const rootLabel =
+    lang === 'ja' ? '原因:' : lang === 'ur' ? 'اصل خرابی:' : lang === 'roman_ur' ? 'Asal Kharabi:' : 'Root Cause:';
+  const fixLabel =
+    lang === 'ja' ? '修理内容:' : lang === 'ur' ? 'کیسے ٹھیک ہوا:' : lang === 'roman_ur' ? 'Kaise Theek Hua:' : 'How Fixed:';
+  const stepsLabel =
+    lang === 'ja' ? '確認した手順:' : lang === 'ur' ? 'چیک کیے گئے سٹیپس:' : lang === 'roman_ur' ? 'Check Kiye Gaye Steps:' : 'Steps Checked:';
 
   items.forEach((item, idx) => {
     const details = document.createElement('details');
