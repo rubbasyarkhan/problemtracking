@@ -2376,3 +2376,138 @@ html, body {
     border-radius: 24px 24px 0 0;
   }
 }
+
+/* ── Polished Light-Surface Gemini Voice Sheet & Smooth Touch Scrolling ── */
+.gemini-voice-sheet {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-light);
+  border-radius: 26px;
+  max-height: 88dvh;
+  overflow: hidden;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+.gemini-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+
+.gemini-sheet-top {
+  flex-shrink: 0;
+  padding-bottom: 4px;
+}
+
+.gemini-sparkle-badge {
+  background: var(--bg-dark);
+  color: #fbbf24;
+}
+
+.gemini-lang-pill {
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+.gemini-close-btn {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.gemini-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 2px;
+}
+
+.gemini-orb-stage {
+  flex-shrink: 0;
+  padding: 4px 0;
+  transition: all 0.2s ease;
+}
+
+.gemini-voice-sheet.has-result .gemini-orb-stage {
+  flex-direction: row;
+  justify-content: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.gemini-voice-sheet.has-result .gemini-orb {
+  width: 40px;
+  height: 40px;
+}
+
+.gemini-voice-sheet.has-result .wave-bar {
+  width: 3px;
+  height: 10px;
+}
+
+.gemini-status-line {
+  color: var(--ink-secondary);
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}
+
+.gemini-transcript-wrap {
+  flex-shrink: 0;
+  background: var(--bg-canvas);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 9px 12px;
+}
+
+.gemini-transcript-input {
+  color: var(--ink-primary);
+  font-size: 0.96rem;
+}
+
+.gemini-transcript-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.gemini-result-panel {
+  flex-shrink: 0;
+  max-height: none;
+  overflow: visible;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  padding: 13px;
+  gap: 10px;
+}
+
+.gemini-result-panel .diag-card {
+  margin-top: 2px;
+  border-color: var(--border-light);
+  box-shadow: none;
+}
+
+.gemini-action-bar {
+  flex-shrink: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-light);
+}
+
+.gemini-mic-toggle {
+  border-color: var(--border-strong);
+  background: var(--bg-dark);
+  color: #fff;
+}
+
+.gemini-mic-toggle.recording {
+  background: var(--danger);
+  border-color: var(--danger);
+}

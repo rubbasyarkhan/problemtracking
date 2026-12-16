@@ -1739,6 +1739,7 @@ function updateGeminiOrbState(mode) {
 
 function openAiDrawer() {
   $('ai-drawer-backdrop').classList.remove('hidden');
+  if ($('gemini-voice-sheet')) $('gemini-voice-sheet').classList.remove('has-result');
   if ($('ai-voice-lang-btn')) {
     $('ai-voice-lang-btn').textContent = state.voiceLang === 'ur-PK' ? 'اردو' : 'EN';
   }
@@ -1809,6 +1810,7 @@ async function runVoiceCommand() {
     // Render clean single-action result (NOT a chat thread!)
     resultPanel.innerHTML = '';
     resultPanel.classList.remove('hidden');
+    if ($('gemini-voice-sheet')) $('gemini-voice-sheet').classList.add('has-result');
 
     const msgDiv = document.createElement('div');
     msgDiv.className = `gemini-result-msg ${lang === 'ur' ? 'rtl' : ''}`;

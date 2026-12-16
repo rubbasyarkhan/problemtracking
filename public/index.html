@@ -382,7 +382,8 @@
 
   <!-- Native Gemini-Style Voice Command Overlay (No Chat Thread) -->
   <div id="ai-drawer-backdrop" class="ai-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-drawer-title">
-    <div class="gemini-voice-sheet">
+    <div id="gemini-voice-sheet" class="gemini-voice-sheet">
+      <div class="gemini-sheet-handle" aria-hidden="true"></div>
       <div class="gemini-sheet-top">
         <div class="gemini-sheet-brand">
           <span class="gemini-sparkle-badge" aria-hidden="true">
@@ -396,34 +397,37 @@
         </div>
       </div>
 
-      <!-- Animated Native Voice Orb & Live Status -->
-      <div class="gemini-orb-stage">
-        <div id="gemini-orb" class="gemini-orb listening" aria-hidden="true">
-          <span class="wave-bar"></span>
-          <span class="wave-bar"></span>
-          <span class="wave-bar"></span>
-          <span class="wave-bar"></span>
+      <!-- Dedicated Smooth-Scrolling Body -->
+      <div class="gemini-sheet-body">
+        <!-- Animated Native Voice Orb & Live Status -->
+        <div class="gemini-orb-stage">
+          <div id="gemini-orb" class="gemini-orb listening" aria-hidden="true">
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+          </div>
+          <div id="ai-voice-status" class="gemini-status-line">
+            <span id="ai-voice-dot" class="voice-pulse"></span>
+            <span id="ai-voice-status-text">Listening...</span>
+          </div>
         </div>
-        <div id="ai-voice-status" class="gemini-status-line">
-          <span id="ai-voice-dot" class="voice-pulse"></span>
-          <span id="ai-voice-status-text">Listening... Speak your instruction</span>
+
+        <!-- Live Spoken Transcript (clean & compact) -->
+        <div class="gemini-transcript-wrap">
+          <textarea
+            id="ai-chat-input"
+            class="gemini-transcript-input"
+            rows="2"
+            placeholder="Speak or type your instruction..."
+          ></textarea>
         </div>
+
+        <!-- Clean Action Result / History Accordion Output -->
+        <div id="ai-result-panel" class="gemini-result-panel hidden" aria-live="polite"></div>
       </div>
 
-      <!-- Live Spoken Transcript (editable if needed) -->
-      <div class="gemini-transcript-wrap">
-        <textarea
-          id="ai-chat-input"
-          class="gemini-transcript-input"
-          rows="2"
-          placeholder="Speak in Urdu or English... (e.g. Bottle machine ka fan theek kar diya, ya ABC ki purani history dikhao)"
-        ></textarea>
-      </div>
-
-      <!-- Clean Action Result / History Accordion Output (NO chat history) -->
-      <div id="ai-result-panel" class="gemini-result-panel hidden" aria-live="polite"></div>
-
-      <!-- Native Voice Action Bar -->
+      <!-- Pinned Bottom Action Bar -->
       <div class="gemini-action-bar">
         <button id="ai-mic-btn" class="gemini-mic-toggle" type="button" aria-label="Pause or Resume Microphone">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
