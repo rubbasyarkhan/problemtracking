@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FixTrack — Smart Machine Diagnostics & Repair History</title>
+  <meta name="description" content="Easy-to-use smart machine diagnostic app for workshop technicians. Supports Urdu voice, Roman Urdu, and English with history-based step prioritization." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Screen -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="auth-title">FixTrack</h1>
+          <p class="auth-subtitle">Machine Repair Assistant · English · Roman Urdu · اردو</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab active" role="tab" aria-selected="true" type="button">Sign In</button>
+        <button id="tab-register" class="auth-tab" role="tab" aria-selected="false" type="button">New Account</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div id="auth-credentials-wrap" class="auth-form">
+          <div id="field-name-wrap" class="form-group hidden">
+            <label for="auth-name">Your Name</label>
+            <input id="auth-name" type="text" placeholder="e.g. Ustad Ahmed" autocomplete="name" />
+          </div>
+          <div class="form-group">
+            <label for="auth-email">Email</label>
+            <input id="auth-email" type="email" placeholder="tech@workshop.com" required autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" placeholder="Min 8 chars (letters + numbers)" required autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div id="otp-step-wrap" class="auth-form hidden">
+          <div id="auth-otp-info" class="resolve-summary" role="status"></div>
+          <div class="form-group">
+            <label for="auth-otp">6-Digit Email Verification Code (OTP)</label>
+            <input id="auth-otp" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" />
+          </div>
+          <button id="otp-back-btn" type="button" class="btn btn-ghost btn-sm">← Change Email / Resend</button>
+        </div>
+
+        <div id="auth-error" class="form-error hidden" role="alert"></div>
+
+        <button id="auth-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Sign In</button>
+      </form>
+
+      <div class="auth-demo-box">
+        <div class="auth-demo-info">
+          <span class="demo-label">Quick Demo Login</span>
+          <code>tech@workshop.com / password123</code>
+        </div>
+        <button id="fill-demo-btn" type="button" class="btn btn-ghost btn-sm">Fill Demo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-mark small" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+          </svg>
+        </div>
+        <span class="sidebar-brand-name">FixTrack</span>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Primary Navigation">
+        <button id="nav-diagnose" class="nav-item active" data-view="diagnose" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span data-i18n="navDiagnose">Fix Machine</span>
+        </button>
+        <button id="nav-machines" class="nav-item" data-view="machines" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 12h.01M10 12h.01M14 12h4"/></svg>
+          <span data-i18n="navMachines">Machines</span>
+        </button>
+        <button id="nav-sops" class="nav-item" data-view="sops" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span data-i18n="navSops">Steps List</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div id="user-avatar" class="user-avatar">A</div>
+          <div class="user-meta">
+            <div id="user-name-display" class="user-name">Technician</div>
+            <div id="user-email-display" class="user-email">tech@workshop.com</div>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-sm" type="button" title="Sign Out">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- Clean Responsive Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand-dot" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          </div>
+          <h2 id="view-title" class="view-title" data-i18n="titleDiagnose">Fix Machine</h2>
+          <span id="detected-lang-badge" class="lang-indicator">Auto</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="lang-switcher" role="group" aria-label="Language Preference">
+            <button class="lang-btn active" data-lang="auto" type="button">Auto</button>
+            <button class="lang-btn" data-lang="en" type="button">EN</button>
+            <button class="lang-btn" data-lang="roman_ur" type="button">Roman</button>
+            <button class="lang-btn" data-lang="ur" type="button">اردو</button>
+          </div>
+          <button id="open-logs-btn" class="icon-btn" type="button" title="System & Voice Logs" aria-label="System & Voice Logs">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          </button>
+          <button id="clear-chat-btn" class="icon-btn" type="button" title="Start Fresh" aria-label="Start Fresh">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button id="mobile-logout-btn" class="icon-btn mobile-only" type="button" title="Sign Out" aria-label="Sign Out">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: Fix Machine (Clean Voice + Chat) -->
+      <section id="view-diagnose" class="view-panel active">
+        <!-- Chat & Clean Home Feed -->
+        <div id="chat-feed" class="chat-feed" aria-live="polite"></div>
+
+        <!-- Thumb-Friendly Voice + Text Composer -->
+        <div class="composer-wrap">
+          <div id="voice-status" class="voice-status hidden">
+            <span id="voice-pulse-dot" class="voice-pulse"></span>
+            <span id="voice-status-text">Listening in Urdu...</span>
+          </div>
+
+          <div class="composer-bar">
+            <button id="voice-lang-toggle" class="voice-lang-pill" type="button" title="Switch voice language (Urdu / English)">
+              اردو
+            </button>
+            <button id="mic-btn" class="mic-btn" type="button" aria-label="Tap to speak in Urdu or English" title="Tap to speak in Urdu or English">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            </button>
+
+            <input
+              id="chat-input"
+              class="chat-input"
+              type="text"
+              placeholder="Speak or type machine & problem..."
+              autocomplete="off"
+            />
+
+            <button id="send-btn" class="send-btn" type="button" aria-label="Send message">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Machines & History -->
+      <section id="view-machines" class="view-panel">
+        <div class="panel-toolbar">
+          <div class="search-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="machine-search-input" type="text" placeholder="Search machine by name..." />
+          </div>
+          <button id="open-add-machine-btn" class="btn btn-primary" type="button" data-i18n="addMachineBtn">+ Add Machine</button>
+        </div>
+
+        <div id="machines-grid" class="machines-grid"></div>
+      </section>
+
+      <!-- VIEW 2B: Machine Task / Diagnostic To-Do List (No Chat Clutter) -->
+      <section id="view-machine-task" class="view-panel">
+        <div class="task-page-wrap">
+          <div class="task-page-header">
+            <button id="task-back-btn" type="button" class="btn btn-ghost btn-sm">← Back</button>
+            <div class="task-machine-heading">
+              <h3 id="task-machine-name" class="task-machine-name">Machine</h3>
+              <p id="task-machine-meta" class="task-machine-meta"></p>
+            </div>
+            <button id="task-history-btn" type="button" class="btn btn-ghost btn-sm" data-i18n="viewHistory">History</button>
+          </div>
+
+          <div id="task-problem-pills" class="task-problem-pills" role="tablist"></div>
+          <div id="task-saved-banner" class="task-saved-banner hidden" role="status"></div>
+          <div id="task-checklist-container" class="task-checklist-container"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Diagnostic Checklists (SOPs) -->
+      <section id="view-sops" class="view-panel">
+        <div class="panel-toolbar">
+          <p class="panel-hint" data-i18n="sopsHint">Standard check steps for each problem. FixTrack automatically moves past faults to Step #1.</p>
+          <button id="open-add-template-btn" class="btn btn-primary" type="button" data-i18n="addProblemBtn">+ New Problem</button>
+        </div>
+        <div id="templates-list" class="templates-list"></div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-nav" aria-label="Mobile Navigation">
+      <button class="mobile-nav-item active" data-view="diagnose" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <span data-i18n="navDiagnose">Fix Machine</span>
+      </button>
+      <button class="mobile-nav-item" data-view="machines" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 12h.01M10 12h.01M14 12h4"/></svg>
+        <span data-i18n="navMachines">Machines</span>
+      </button>
+      <button class="mobile-nav-item" data-view="sops" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span data-i18n="navSops">Steps List</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal: Add Machine -->
+  <div id="modal-add-machine" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-machine-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-add-machine-title" data-i18n="addMachineTitle">Add New Machine</h3>
+        <button class="modal-close" data-close-modal="modal-add-machine" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="add-machine-form" class="modal-form">
+        <div class="form-group">
+          <label for="m-name">Machine Name *</label>
+          <input id="m-name" type="text" placeholder="e.g. ABC, Boiler-03, Compressor A" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="m-model">Model / Type</label>
+            <input id="m-model" type="text" placeholder="e.g. Exhaust Unit" />
+          </div>
+          <div class="form-group">
+            <label for="m-location">Location</label>
+            <input id="m-location" type="text" placeholder="e.g. Main Hall" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="m-aliases">Nicknames / Urdu Names</label>
+          <input id="m-aliases" type="text" placeholder="e.g. abc machine, bara pankha" />
+        </div>
+        <div class="form-group">
+          <label for="m-notes">Notes</label>
+          <textarea id="m-notes" rows="2" placeholder="Optional notes..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-add-machine">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Machine</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Machine History Detail -->
+  <div id="modal-machine-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="history-modal-title">Machine History</h3>
+          <p id="history-modal-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button class="modal-close" data-close-modal="modal-machine-history" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div id="history-modal-body" class="history-timeline"></div>
+      <div class="modal-actions">
+        <button id="history-diagnose-btn" type="button" class="btn btn-primary btn-block" data-i18n="startDiagnosisMachine">Start Diagnosis on This Machine</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Problem Template -->
+  <div id="modal-add-template" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-template-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-add-template-title" data-i18n="addProblemTitle">New Problem Checklist</h3>
+        <button class="modal-close" data-close-modal="modal-add-template" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="add-template-form" class="modal-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="t-title-en">Problem Name (English) *</label>
+            <input id="t-title-en" type="text" placeholder="e.g. Water Pump Not Pumping" required />
+          </div>
+          <div class="form-group">
+            <label for="t-title-roman">Roman Urdu Name</label>
+            <input id="t-title-roman" type="text" placeholder="e.g. Pani ki motor nahi chal rahi" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="t-keywords">Search Keywords</label>
+          <input id="t-keywords" type="text" placeholder="e.g. pump, water, pani, motor" />
+        </div>
+        <div class="form-group">
+          <label for="t-steps-lines">Check Steps (one per line) *</label>
+          <textarea id="t-steps-lines" rows="4" placeholder="1. Check pipe blockage&#10;2. Check power supply&#10;3. Test capacitor" required></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-add-template">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Checklist</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm Fault Found & Quick-Tap Fix Save -->
+  <div id="modal-resolve-fault" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resolve-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="resolve-modal-title" data-i18n="saveFixTitle">Save Repair to History</h3>
+        <button class="modal-close" data-close-modal="modal-resolve-fault" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="resolve-fault-form" class="modal-form">
+        <p id="resolve-summary" class="resolve-summary"></p>
+
+        <div class="quick-fix-chips" id="quick-fix-chips">
+          <button type="button" class="quick-fix-chip" data-fix="Replaced faulty part">Replaced part</button>
+          <button type="button" class="quick-fix-chip" data-fix="Cleaned & lubricated">Cleaned / Oiled</button>
+          <button type="button" class="quick-fix-chip" data-fix="Tightened loose wire / connection">Fixed wire</button>
+          <button type="button" class="quick-fix-chip" data-fix="Reset breaker / switch">Reset switch</button>
+        </div>
+
+        <div class="form-group">
+          <label for="resolve-notes" data-i18n="fixNoteLabel">What did you fix? (Optional)</label>
+          <textarea id="resolve-notes" rows="2" placeholder="Tap a chip above or type a quick note..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-resolve-fault">Cancel</button>
+          <button type="submit" class="btn btn-success btn-lg" data-i18n="saveFixBtn">✓ Save Fix</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: System & Voice Logs -->
+  <div id="modal-logs" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logs-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="logs-modal-title">System, DB &amp; Voice Logs</h3>
+          <p id="logs-db-info" class="modal-subtitle">Loading database &amp; log info...</p>
+        </div>
+        <button class="modal-close" data-close-modal="modal-logs" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div id="logs-viewer" class="logs-viewer"></div>
+      <div class="modal-actions">
+        <button id="refresh-logs-btn" type="button" class="btn btn-ghost">Refresh</button>
+        <button type="button" class="btn btn-primary" data-close-modal="modal-logs">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini-Style Floating AI Assistant Button (visible on all pages) -->
+  <button id="ai-fab" class="ai-fab hidden" type="button" aria-label="Open FixTrack AI Assistant" title="FixTrack AI Assistant">
+    <svg class="ai-fab-sparkle" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+    </svg>
+    <span class="ai-fab-label">AI</span>
+  </button>
+
+  <!-- Gemini-Style AI Assistant Floating Drawer / Bottom Sheet -->
+  <div id="ai-drawer-backdrop" class="ai-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-drawer-title">
+    <div class="ai-drawer">
+      <div class="ai-drawer-header">
+        <div class="ai-drawer-brand">
+          <span class="ai-drawer-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+          </span>
+          <div>
+            <h3 id="ai-drawer-title" class="ai-drawer-title">FixTrack AI</h3>
+            <p class="ai-drawer-sub" data-i18n="aiDrawerSub">Ask anything, add machines, log repairs, or control pages</p>
+          </div>
+        </div>
+        <div class="ai-drawer-header-actions">
+          <button id="ai-drawer-clear" class="icon-btn" type="button" title="New AI Chat" aria-label="New AI Chat">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button id="ai-drawer-close" class="modal-close" type="button" aria-label="Close AI Assistant">&times;</button>
+        </div>
+      </div>
+
+      <div id="ai-drawer-feed" class="ai-drawer-feed" aria-live="polite"></div>
+
+      <div class="ai-drawer-composer">
+        <div id="ai-voice-status" class="voice-status hidden">
+          <span id="ai-voice-dot" class="voice-pulse"></span>
+          <span id="ai-voice-status-text">Listening...</span>
+        </div>
+        <div class="composer-bar">
+          <button id="ai-voice-lang-btn" class="voice-lang-pill" type="button" title="Switch voice language">اردو</button>
+          <button id="ai-mic-btn" class="mic-btn" type="button" aria-label="Speak to AI Assistant">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          </button>
+          <input id="ai-chat-input" class="chat-input" type="text" placeholder="Ask FixTrack AI in Urdu, Roman Urdu, or English..." autocomplete="off" />
+          <button id="ai-send-btn" class="send-btn" type="button" aria-label="Send to AI">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
