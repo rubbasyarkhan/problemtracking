@@ -892,7 +892,7 @@ function cycleVoiceLang() {
 }
 
 function syncVoiceLangFromPreferred(lang) {
-  if (lang === 'ur') state.voiceLang = 'ur-PK';
+  if (lang === 'ur' || lang === 'roman_ur') state.voiceLang = 'ur-PK';
   else if (lang === 'en') state.voiceLang = 'en-US';
   else if (lang === 'ja') state.voiceLang = 'ja-JP';
   updateVoiceLangButton();
@@ -996,7 +996,7 @@ function scheduleRealtimeVoiceRun() {
     if (text) {
       runVoiceCommand();
     }
-  }, 1800);
+  }, 2600);
 }
 
 function cleanupRecognitionInstance(rec) {
@@ -1349,13 +1349,26 @@ function renderMachines() {
         : m.topFault.title_en
       : null;
 
+    const openCount = Number(m.open_issues_count || 0);
+    const openBadgeText =
+      state.activeLang === 'ja'
+        ? `対応中 ${openCount}件`
+        : state.activeLang === 'ur'
+        ? `${openCount} زیر التوا`
+        : state.activeLang === 'roman_ur'
+        ? `${openCount} Pending`
+        : `${openCount} In Progress`;
+
     card.innerHTML = `
       <div class="machine-card-top">
         <div>
           <div class="machine-name">${escapeHtml(m.name)}</div>
           <div class="machine-meta">${escapeHtml([m.model, m.location].filter(Boolean).join(' · ') || 'Workshop Machine')}</div>
         </div>
-        <span class="repair-badge">${m.repair_count || 0} ${escapeHtml(t('fixesCount'))}</span>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+          <span class="repair-badge">${m.repair_count || 0} ${escapeHtml(t('fixesCount'))}</span>
+          ${openCount > 0 ? `<span class="open-issue-badge">⏳ ${escapeHtml(openBadgeText)}</span>` : ''}
+        </div>
       </div>
       ${
         faultTitle
@@ -1452,6 +1465,7 @@ async function openMachineHistory(machineId) {
     body.innerHTML = '';
     const items = logs.map((l) => ({
       date: (l.created_at || '').slice(0, 10),
+      status: l.status || 'resolved',
       problem: l.symptom_text || 'Machine Issue',
       root_cause:
         l.root_cause_text ||
@@ -2084,11 +2098,25 @@ function buildHistoryAccordionElement(accordionData, lang = 'en') {
   const stepsLabel =
     lang === 'ja' ? '確認した手順:' : lang === 'ur' ? 'چیک کیے گئے سٹیپس:' : lang === 'roman_ur' ? 'Check Kiye Gaye Steps:' : 'Steps Checked:';
 
+  const statusLabel = (st) => {
+    if (st === 'open' || st === 'in_progress') {
+      if (lang === 'ja') return '対応中';
+      if (lang === 'ur') return 'زیر التوا';
+      if (lang === 'roman_ur') return 'Pending';
+      return 'In Progress';
+    }
+    if (lang === 'ja') return '解決済み';
+    if (lang === 'ur') return 'حل ہو گیا';
+    if (lang === 'roman_ur') return 'Theek Ho Gaya';
+    return 'Resolved';
+  };
+
   items.forEach((item, idx) => {
     const details = document.createElement('details');
     details.className = 'acc-item';
     if (idx === 0) details.open = true; // Expand most recent problem by default
 
+    const st = item.status || 'resolved';
     const stepsHtml =
       Array.isArray(item.steps_checked) && item.steps_checked.length > 0
         ? `<div class="acc-row"><strong>${escapeHtml(stepsLabel)}</strong> ${escapeHtml(item.steps_checked.join(' → '))}</div>`
@@ -2097,7 +2125,7 @@ function buildHistoryAccordionElement(accordionData, lang = 'en') {
     details.innerHTML = `
       <summary class="acc-summary">
         <div class="acc-summary-left">
-          <span class="acc-problem">${escapeHtml(item.problem || 'Machine Issue')}</span>
+          <span class="acc-problem">${escapeHtml(item.problem || 'Machine Issue')}<span class="acc-status-pill ${escapeHtml(st)}">${escapeHtml(statusLabel(st))}</span></span>
           <span class="acc-date">${escapeHtml(item.date || '')}</span>
         </div>
         <span class="acc-chevron" aria-hidden="true">▾</span>

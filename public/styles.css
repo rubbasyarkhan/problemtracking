@@ -2521,3 +2521,34 @@ html, body {
   background: var(--danger);
   border-color: var(--danger);
 }
+
+.acc-status-pill {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.acc-status-pill.resolved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.acc-status-pill.in_progress,
+.acc-status-pill.open {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.open-issue-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}

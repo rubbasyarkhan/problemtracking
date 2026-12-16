@@ -92,22 +92,26 @@ const TOOL_DECLARATIONS = [
   {
     name: 'log_repair',
     description:
-      'Register a completed repair or machine issue with all diagnostic steps checked, the root cause found, and what fixed it. Automatically creates the machine and/or problem checklist if they do not exist yet.',
+      'Register a machine repair OR an open/in-progress/pending machine issue with all diagnostic steps checked so far, optional root cause, and fix/progress note. Automatically creates the machine and/or problem checklist if they do not exist yet. Call this SEPARATELY for EACH machine if the user mentions multiple machines.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        machine_name: { type: 'STRING', description: 'Name of the machine' },
-        location: { type: 'STRING', description: 'Optional location if new machine' },
-        problem_title: { type: 'STRING', description: 'Short problem/symptom title (e.g. Fan not working, Bolt #3 thread stripped)' },
+        machine_name: { type: 'STRING', description: 'Name of the machine or table (e.g. Table 9, Table 11, Table 37, Laptop Table R7, ABC)' },
+        location: { type: 'STRING', description: 'Workshop/office location if mentioned (e.g. Office B, Zameer Solution, Main Hall)' },
+        problem_title: { type: 'STRING', description: 'Short problem/symptom title (e.g. LCD not working, 3rd screen issue, Speakers not working)' },
+        status: {
+          type: 'STRING',
+          description: 'Status of the issue: "resolved" if fixed, "in_progress" if technician is still checking or will re-check later, or "open" if just reported and not started yet.',
+        },
         steps_checked: {
           type: 'ARRAY',
-          description: 'List of steps the technician checked (e.g. ["Checked fan by hand - OK", "Checked power - OK", "Tested capacitor - Faulty"])',
+          description: 'List of steps the technician checked so far (e.g. ["Checked power - OK", "Checked HDMI cable - OK", "Power cycled - still not working"])',
           items: { type: 'STRING' },
         },
-        root_cause: { type: 'STRING', description: 'The exact step or part that was faulty' },
-        fix_applied: { type: 'STRING', description: 'What the technician did to fix it (e.g. Replaced bolt #3, Replaced capacitor)' },
+        root_cause: { type: 'STRING', description: 'The faulty part/cause if known (optional for open/in_progress issues)' },
+        fix_applied: { type: 'STRING', description: 'What fixed it, OR current progress/next step if still in_progress/open' },
       },
-      required: ['machine_name', 'problem_title', 'root_cause', 'fix_applied'],
+      required: ['machine_name', 'problem_title'],
     },
   },
   {
@@ -421,15 +425,27 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       }
     }
 
+    const rawStatus = String(args.status || '').trim().toLowerCase();
+    const status = ['open', 'in_progress', 'resolved'].includes(rawStatus)
+      ? rawStatus
+      : args.fix_applied
+      ? 'resolved'
+      : 'in_progress';
+
     const logId = `log_${crypto.randomUUID()}`;
     await db.collection('repair_logs').insertOne({
       _id: logId,
       machine_id: machine._id,
       template_id: template ? template._id : null,
       root_cause_step_id: rootCauseStep ? rootCauseStep.id : null,
+      status,
       symptom_text: repairI18n.en.symptom_text,
-      root_cause_text: rootCauseStep ? rootCauseStep.title_en : repairI18n.en.root_cause_text,
-      fix_applied: repairI18n.en.fix_applied,
+      root_cause_text:
+        rootCauseStep
+          ? rootCauseStep.title_en
+          : repairI18n.en.root_cause_text || (status === 'resolved' ? 'Resolved' : 'Under investigation'),
+      fix_applied:
+        repairI18n.en.fix_applied || (status === 'resolved' ? 'Fixed' : 'In progress — pending follow-up'),
       steps_checked: checkedList.map((s) => ({ step: s, status: 'checked' })),
       i18n: repairI18n,
       reported_by: user.id,
@@ -444,11 +460,13 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       repairLogId: logId,
       machineId: machine._id,
       machineName: pickLocalizedField(machine, 'name', lang, machine.name),
+      status,
     };
 
-    logger.info('AI', 'Multilingual repair & checked steps logged via AI tool', {
+    logger.info('AI', 'Multilingual issue/repair logged via AI tool', {
       logId,
       machine: machine.name,
+      status,
       machineCreated,
       stepsCheckedCount: checkedList.length,
     });
@@ -457,10 +475,12 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       ok: true,
       repairLogId: logId,
       machineName: pickLocalizedField(machine, 'name', lang, machine.name),
+      location: pickLocalizedField(machine, 'location', lang, machine.location || ''),
+      status,
       machineCreated,
       stepsCheckedRecorded: checkedList.length,
-      rootCause: repairI18n[lang]?.root_cause_text || args.root_cause,
-      fixApplied: repairI18n[lang]?.fix_applied || args.fix_applied,
+      rootCause: repairI18n[lang]?.root_cause_text || args.root_cause || (status === 'resolved' ? 'Resolved' : 'Under investigation'),
+      fixApplied: repairI18n[lang]?.fix_applied || args.fix_applied || '',
     };
   }
 
@@ -468,6 +488,9 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     const machines = await db.collection('machines').find({}).toArray();
     const machine = findMachineInText(args.machine_name, machines);
     if (!machine) return { ok: false, error: `Machine "${args.machine_name}" not found.` };
+
+    // Always update activeMachineId so follow-up questions reference THIS machine!
+    sideEffects.activeMachineId = machine._id;
 
     const logsCol = db.collection('repair_logs');
     const rawLogs = await logsCol
@@ -492,6 +515,7 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
 
     const formattedLogs = logs.map((l) => ({
       date: l.created_at instanceof Date ? l.created_at.toISOString().slice(0, 10) : String(l.created_at || '').slice(0, 10),
+      status: l.status || 'resolved',
       problem: pickLocalizedField(l, 'symptom_text', lang, l.symptom_text || 'Machine Issue'),
       root_cause: pickLocalizedField(l, 'root_cause_text', lang, l.root_cause_text || 'Resolved'),
       fix: pickLocalizedField(l, 'fix_applied', lang, l.fix_applied || ''),
@@ -512,6 +536,7 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     return {
       ok: true,
       machine: pickLocalizedField(machine, 'name', lang, machine.name),
+      location: pickLocalizedField(machine, 'location', lang, machine.location || ''),
       totalLogs: formattedLogs.length,
       logs: formattedLogs,
     };
@@ -547,19 +572,36 @@ export async function runAiAssistant(user, message, activeContext = {}) {
   const effectivePreferredLang = activeContext.preferredLang || user.preferred_lang || 'auto';
   const lang = detectLanguage(message, effectivePreferredLang);
 
-  const [machines, templates, recentMsgs] = await Promise.all([
+  const [machines, templates, recentMsgs, openLogs] = await Promise.all([
     db.collection('machines').find({}).sort({ created_at: 1 }).toArray(),
     db.collection('diagnostic_templates').find({}).sort({ created_at: 1 }).toArray(),
     db
       .collection('chat_messages')
       .find({ user_id: user.id })
       .sort({ created_at: -1 })
-      .limit(6)
+      .limit(16)
+      .toArray(),
+    db
+      .collection('repair_logs')
+      .find({ status: { $in: ['open', 'in_progress'] } })
+      .sort({ created_at: -1 })
+      .limit(20)
       .toArray(),
   ]);
 
+  const machineById = new Map(machines.map((m) => [m._id, m]));
+
   const machineSummary = machines
     .map((m) => `- ${m.name} (location: ${m.location || 'N/A'}, model: ${m.model || 'N/A'}, aliases: ${m.aliases || 'none'})`)
+    .join('\n');
+
+  const openIssuesSummary = openLogs
+    .map((l) => {
+      const m = machineById.get(l.machine_id);
+      const mName = m ? m.name : l.machine_id;
+      const mLoc = m?.location ? ` @ ${m.location}` : '';
+      return `- [${l.status}] ${mName}${mLoc}: ${l.symptom_text} | Progress: ${l.fix_applied || 'Pending'}`;
+    })
     .join('\n');
 
   const templateSummary = templates
@@ -572,7 +614,7 @@ export async function runAiAssistant(user, message, activeContext = {}) {
       : lang === 'ur'
       ? 'Reply strictly in natural Urdu script (اردو).'
       : lang === 'roman_ur'
-      ? 'Reply strictly in natural, friendly Roman Urdu.'
+      ? 'Reply strictly in natural, friendly Roman Urdu using ONLY standard Latin A-Z letters (never mix Hindi, Gujarati, Arabic, or Urdu script characters).'
       : 'Reply strictly in clear, concise English.';
 
   const systemInstruction = `You are FixTrack Voice Assistant. You ONLY control FixTrack (machines, machine problems, diagnostic checklists, repair logs, past machine history, and FixTrack pages/language).
@@ -585,14 +627,21 @@ STRICT RULES:
    - In Urdu: "میں یہ نہیں کر سکتا۔ میں صرف FixTrack مشینوں، مرمت اور تشخیص میں مدد کر سکتا ہوں۔"
    - In Japanese: "申し訳ありませんが、これは対応できません。FixTrackの機械、修理、診断のみサポートしています。"
 3. ALWAYS execute the matching tool for valid FixTrack commands—never pretend you saved or opened something without calling the tool!
-4. When the user mentions a new machine, call \`create_machine\` (or \`log_repair\` if they also report a problem/fix on it—\`log_repair\` auto-creates the machine).
-5. When the user reports what they checked and how they fixed a problem, ALWAYS call \`log_repair\` with ALL \`steps_checked\`, \`root_cause\`, and \`fix_applied\`.
-6. When the user asks about past problems on a machine (e.g. "tell me the problems that were on this machine before", "pehle kya maslay aaye thay", "過去の故障履歴を見せて"), ALWAYS call \`get_machine_history\` and give a 1-sentence summary (the UI renders the full expandable accordion list automatically!).
+4. MULTI-MACHINE & PENDING ISSUES RULE (CRITICAL):
+   - If the user mentions MULTIPLE machines or tables in one message (for example: Table 9 still pending AND Table 11 fixed, or Table 37 unresolved AND Table R7 fixed), you MUST call \`log_repair\` SEPARATELY for EVERY SINGLE machine mentioned! NEVER skip an unresolved/pending machine!
+   - Always include \`location\` (e.g. "Office B", "Zameer Solution") on every machine when mentioned so related machines at the same site can be recalled later.
+   - For fixed issues: call \`log_repair\` with \`status: "resolved"\`, \`steps_checked\`, \`root_cause\`, and \`fix_applied\`.
+   - For ongoing/pending/unresolved issues (e.g. "abhi check kar raha hoon", "wapsi mein dekhenge", "still not fixed"): call \`log_repair\` with \`status: "in_progress"\` (or \`"open"\`), ALL \`steps_checked\` so far, and put the current progress/next step in \`fix_applied\`.
+5. When the user mentions a new machine without a problem yet, call \`create_machine\`.
+6. When the user asks about past problems or progress on a machine (e.g. "tell me the problems that were on this machine before", "pehle kya maslay aaye thay", "Table 9 ki progress kya hai"), ALWAYS call \`get_machine_history\` and give a 1-sentence summary (the UI renders the full expandable accordion list automatically!).
 7. When the user asks to open a page or switch language, call \`control_website\`.
-8. Keep your text reply ultra-short (1–2 sentences) because this is a voice-first command overlay, not a long chat.
+8. Keep your text reply short (1–3 sentences) because this is a voice-first command overlay, not a long chat.
 
 CURRENT MACHINES IN DATABASE:
 ${machineSummary || '(none)'}
+
+OPEN / IN-PROGRESS ISSUES:
+${openIssuesSummary || '(none)'}
 
 CURRENT DIAGNOSTIC CHECKLISTS:
 ${templateSummary || '(none)'}
@@ -621,8 +670,8 @@ ${JSON.stringify(activeContext || {})}`;
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  // Up to 3 tool-calling rounds
-  for (let round = 0; round < 3; round++) {
+  // Up to 5 tool-calling rounds (supports multi-machine logging in a single voice note)
+  for (let round = 0; round < 5; round++) {
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -630,7 +679,7 @@ ${JSON.stringify(activeContext || {})}`;
         system_instruction: { parts: [{ text: systemInstruction }] },
         contents,
         tools: [{ function_declarations: TOOL_DECLARATIONS }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 600 },
+        generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
       }),
     });
 

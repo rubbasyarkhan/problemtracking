@@ -415,7 +415,7 @@ app.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const { message, activeContext } = req.body || {};
-    const text = String(message || '').trim().slice(0, 1000);
+    const text = String(message || '').trim().slice(0, 4000);
     if (!text) {
       return res.status(400).json({ error: 'Message cannot be empty.' });
     }
@@ -739,6 +739,7 @@ app.get(
           aliases: m.aliases || '',
           notes: pickLocalizedField(m, 'notes', lang, m.notes || ''),
           repair_count: mLogs.length,
+          open_issues_count: mLogs.filter((l) => l.status === 'open' || l.status === 'in_progress').length,
           last_repair_at: mLogs[0]?.created_at || null,
           created_at: m.created_at,
           topFault,
@@ -847,6 +848,7 @@ app.get(
       const st = stepMap.get(l.root_cause_step_id);
       return {
         id: l._id,
+        status: l.status || 'resolved',
         symptom_text: pickLocalizedField(l, 'symptom_text', lang, l.symptom_text),
         root_cause_text: pickLocalizedField(l, 'root_cause_text', lang, l.root_cause_text),
         fix_applied: pickLocalizedField(l, 'fix_applied', lang, l.fix_applied),
