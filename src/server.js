@@ -10,6 +10,11 @@ import {
   getTemplateTitle,
 } from './diagnosticEngine.js';
 import { runAiAssistant } from './aiAgent.js';
+import {
+  translateFieldsToTrilingual,
+  ensureDocTrilingual,
+  pickLocalizedField,
+} from './translator.js';
 import { logger } from './logger.js';
 import {
   sha256,
@@ -472,12 +477,33 @@ app.get(
       ? String(req.query.lang)
       : 'en';
 
-    const machine = await db.collection('machines').findOne({ _id: machineId });
-    if (!machine) return res.status(404).json({ error: 'Machine not found.' });
+    const machinesCol = db.collection('machines');
+    const templatesCol = db.collection('diagnostic_templates');
 
-    const templates = await db.collection('diagnostic_templates').find({}).sort({ created_at: 1 }).toArray();
+    const rawMachine = await machinesCol.findOne({ _id: machineId });
+    if (!rawMachine) return res.status(404).json({ error: 'Machine not found.' });
+    const machine = await ensureDocTrilingual(machinesCol, rawMachine, (doc) => ({
+      name: doc.name || '',
+      model: doc.model || '',
+      location: doc.location || '',
+      notes: doc.notes || '',
+    }));
+
+    const rawTemplates = await templatesCol.find({}).sort({ created_at: 1 }).toArray();
+    const templates = await Promise.all(rawTemplates.map((t) => ensureTemplateTrilingual(templatesCol, t)));
     if (templates.length === 0) {
-      return res.json({ machine: { id: machine._id, ...machine }, templates: [], activeTemplate: null, steps: [] });
+      return res.json({
+        machine: {
+          id: machine._id,
+          name: pickLocalizedField(machine, 'name', lang, machine.name),
+          model: pickLocalizedField(machine, 'model', lang, machine.model || ''),
+          location: pickLocalizedField(machine, 'location', lang, machine.location || ''),
+          notes: pickLocalizedField(machine, 'notes', lang, machine.notes || ''),
+        },
+        templates: [],
+        activeTemplate: null,
+        steps: [],
+      });
     }
 
     // Pick requested template, OR the most recent problem logged on this machine, OR first template
@@ -504,10 +530,10 @@ app.get(
     res.json({
       machine: {
         id: machine._id,
-        name: machine.name,
-        model: machine.model || '',
-        location: machine.location || '',
-        notes: machine.notes || '',
+        name: pickLocalizedField(machine, 'name', lang, machine.name),
+        model: pickLocalizedField(machine, 'model', lang, machine.model || ''),
+        location: pickLocalizedField(machine, 'location', lang, machine.location || ''),
+        notes: pickLocalizedField(machine, 'notes', lang, machine.notes || ''),
       },
       templates: templates.map((t) => ({
         id: t._id,
@@ -552,15 +578,22 @@ app.post(
         : `Fixed / replaced issue found at: ${rootCauseText}`);
 
     const repairLogId = `log_${crypto.randomUUID()}`;
+    const repairI18n = await translateFieldsToTrilingual({
+      symptom_text: symptomText,
+      root_cause_text: rootCauseText,
+      fix_applied: fixText,
+    });
+
     await db.collection('repair_logs').insertOne({
       _id: repairLogId,
       machine_id: machine._id,
       template_id: template ? template._id : null,
       root_cause_step_id: step ? step.id : null,
-      symptom_text: symptomText,
-      root_cause_text: rootCauseText,
-      fix_applied: fixText,
+      symptom_text: repairI18n.en.symptom_text,
+      root_cause_text: repairI18n.en.root_cause_text,
+      fix_applied: repairI18n.en.fix_applied,
       steps_checked: Array.isArray(stepsChecked) ? stepsChecked : [],
+      i18n: repairI18n,
       reported_by: req.user.id,
       language: lang,
       created_at: new Date(),
@@ -613,58 +646,92 @@ app.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = await getDb();
-    const machines = await db.collection('machines').find({}).toArray();
-    const templates = await db.collection('diagnostic_templates').find({}).toArray();
+    const lang = ['en', 'roman_ur', 'ur'].includes(String(req.query.lang))
+      ? String(req.query.lang)
+      : 'en';
+
+    const machinesCol = db.collection('machines');
+    const templatesCol = db.collection('diagnostic_templates');
+    const logsCol = db.collection('repair_logs');
+
+    const [rawMachines, rawTemplates, rawLogs] = await Promise.all([
+      machinesCol.find({}).toArray(),
+      templatesCol.find({}).toArray(),
+      logsCol.find({}).sort({ created_at: -1 }).toArray(),
+    ]);
+
+    // Auto-backfill trilingual fields for any legacy machines
+    const machines = await Promise.all(
+      rawMachines.map((m) =>
+        ensureDocTrilingual(machinesCol, m, (doc) => ({
+          name: doc.name || '',
+          model: doc.model || '',
+          location: doc.location || '',
+          notes: doc.notes || '',
+        }))
+      )
+    );
+
     const stepMap = new Map();
-    for (const t of templates) {
+    for (const t of rawTemplates) {
       for (const s of t.steps || []) stepMap.set(s.id, s);
     }
 
-    const allLogs = await db
-      .collection('repair_logs')
-      .find({})
-      .sort({ created_at: -1 })
-      .toArray();
-
     const logsByMachine = new Map();
-    for (const l of allLogs) {
+    for (const l of rawLogs) {
       if (!logsByMachine.has(l.machine_id)) logsByMachine.set(l.machine_id, []);
       logsByMachine.get(l.machine_id).push(l);
     }
 
-    const enriched = machines.map((m) => {
-      const mLogs = logsByMachine.get(m._id) || [];
-      const counts = new Map();
-      for (const l of mLogs) {
-        const key = l.root_cause_step_id || l.root_cause_text;
-        counts.set(key, (counts.get(key) || 0) + 1);
-      }
-
-      let topFault = null;
-      let maxCnt = 0;
-      for (const [key, cnt] of counts.entries()) {
-        if (cnt > maxCnt) {
-          maxCnt = cnt;
-          const st = stepMap.get(key);
-          topFault = st
-            ? { title_en: st.title_en, title_roman_ur: st.title_roman_ur, title_ur: st.title_ur, cnt }
-            : { title_en: key, title_roman_ur: key, title_ur: key, cnt };
+    const enriched = await Promise.all(
+      machines.map(async (m) => {
+        const mLogs = logsByMachine.get(m._id) || [];
+        const counts = new Map();
+        const sampleLogByKey = new Map();
+        for (const l of mLogs) {
+          const key = l.root_cause_step_id || l.root_cause_text;
+          counts.set(key, (counts.get(key) || 0) + 1);
+          if (!sampleLogByKey.has(key)) sampleLogByKey.set(key, l);
         }
-      }
 
-      return {
-        id: m._id,
-        name: m.name,
-        model: m.model || '',
-        location: m.location || '',
-        aliases: m.aliases || '',
-        notes: m.notes || '',
-        repair_count: mLogs.length,
-        last_repair_at: mLogs[0]?.created_at || null,
-        created_at: m.created_at,
-        topFault,
-      };
-    });
+        let topFault = null;
+        let maxCnt = 0;
+        for (const [key, cnt] of counts.entries()) {
+          if (cnt > maxCnt) {
+            maxCnt = cnt;
+            const st = stepMap.get(key);
+            if (st) {
+              topFault = { title_en: st.title_en, title_roman_ur: st.title_roman_ur, title_ur: st.title_ur, cnt };
+            } else {
+              const logDoc = await ensureDocTrilingual(logsCol, sampleLogByKey.get(key), (doc) => ({
+                symptom_text: doc.symptom_text || '',
+                root_cause_text: doc.root_cause_text || '',
+                fix_applied: doc.fix_applied || '',
+              }));
+              topFault = {
+                title_en: pickLocalizedField(logDoc, 'root_cause_text', 'en', key),
+                title_roman_ur: pickLocalizedField(logDoc, 'root_cause_text', 'roman_ur', key),
+                title_ur: pickLocalizedField(logDoc, 'root_cause_text', 'ur', key),
+                cnt,
+              };
+            }
+          }
+        }
+
+        return {
+          id: m._id,
+          name: pickLocalizedField(m, 'name', lang, m.name),
+          model: pickLocalizedField(m, 'model', lang, m.model || ''),
+          location: pickLocalizedField(m, 'location', lang, m.location || ''),
+          aliases: m.aliases || '',
+          notes: pickLocalizedField(m, 'notes', lang, m.notes || ''),
+          repair_count: mLogs.length,
+          last_repair_at: mLogs[0]?.created_at || null,
+          created_at: m.created_at,
+          topFault,
+        };
+      })
+    );
 
     enriched.sort((a, b) => {
       const ta = new Date(a.last_repair_at || a.created_at || 0).getTime();
@@ -687,13 +754,26 @@ app.post(
       return res.status(400).json({ error: 'Machine name is required.' });
     }
 
+    const i18n = await translateFieldsToTrilingual({
+      name: cleanName,
+      model: String(model || '').trim().slice(0, 100),
+      location: String(location || '').trim().slice(0, 100),
+      notes: String(notes || '').trim().slice(0, 500),
+    });
+
+    const combinedAliases = [aliases, i18n.en.name, i18n.roman_ur.name, i18n.ur.name]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean)
+      .join(', ');
+
     const doc = {
       _id: `machine_${crypto.randomUUID()}`,
       name: cleanName,
       model: String(model || '').trim().slice(0, 100),
       location: String(location || '').trim().slice(0, 100),
-      aliases: String(aliases || '').trim().slice(0, 200),
+      aliases: combinedAliases.slice(0, 260),
       notes: String(notes || '').trim().slice(0, 500),
+      i18n,
       created_by: req.user.id,
       created_at: new Date(),
     };
@@ -709,8 +789,22 @@ app.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = await getDb();
-    const machine = await db.collection('machines').findOne({ _id: req.params.id });
-    if (!machine) return res.status(404).json({ error: 'Machine not found.' });
+    const lang = ['en', 'roman_ur', 'ur'].includes(String(req.query.lang))
+      ? String(req.query.lang)
+      : 'en';
+
+    const machinesCol = db.collection('machines');
+    const logsCol = db.collection('repair_logs');
+
+    const rawMachine = await machinesCol.findOne({ _id: req.params.id });
+    if (!rawMachine) return res.status(404).json({ error: 'Machine not found.' });
+
+    const machine = await ensureDocTrilingual(machinesCol, rawMachine, (doc) => ({
+      name: doc.name || '',
+      model: doc.model || '',
+      location: doc.location || '',
+      notes: doc.notes || '',
+    }));
 
     const templates = await db.collection('diagnostic_templates').find({}).toArray();
     const stepMap = new Map();
@@ -718,19 +812,34 @@ app.get(
       for (const s of t.steps || []) stepMap.set(s.id, s);
     }
 
-    const rawLogs = await db
-      .collection('repair_logs')
+    const rawLogs = await logsCol
       .find({ machine_id: machine._id })
       .sort({ created_at: -1 })
       .toArray();
 
-    const logs = rawLogs.map((l) => {
+    const localizedLogs = await Promise.all(
+      rawLogs.map((l) =>
+        ensureDocTrilingual(logsCol, l, (doc) => ({
+          symptom_text: doc.symptom_text || 'Machine Issue',
+          root_cause_text: doc.root_cause_text || 'Resolved',
+          fix_applied: doc.fix_applied || '',
+          steps_checked: Array.isArray(doc.steps_checked)
+            ? doc.steps_checked.map((s) => (typeof s === 'string' ? s : s.step || '')).filter(Boolean)
+            : [],
+        }))
+      )
+    );
+
+    const logs = localizedLogs.map((l) => {
       const st = stepMap.get(l.root_cause_step_id);
       return {
         id: l._id,
-        symptom_text: l.symptom_text,
-        root_cause_text: l.root_cause_text,
-        fix_applied: l.fix_applied,
+        symptom_text: pickLocalizedField(l, 'symptom_text', lang, l.symptom_text),
+        root_cause_text: pickLocalizedField(l, 'root_cause_text', lang, l.root_cause_text),
+        fix_applied: pickLocalizedField(l, 'fix_applied', lang, l.fix_applied),
+        steps_checked: Array.isArray(l.i18n?.[lang]?.steps_checked)
+          ? l.i18n[lang].steps_checked
+          : [],
         step_en: st?.title_en || null,
         step_roman_ur: st?.title_roman_ur || null,
         step_ur: st?.title_ur || null,
@@ -738,7 +847,16 @@ app.get(
       };
     });
 
-    res.json({ machine: { id: machine._id, ...machine }, logs });
+    res.json({
+      machine: {
+        id: machine._id,
+        name: pickLocalizedField(machine, 'name', lang, machine.name),
+        model: pickLocalizedField(machine, 'model', lang, machine.model || ''),
+        location: pickLocalizedField(machine, 'location', lang, machine.location || ''),
+        aliases: machine.aliases || '',
+      },
+      logs,
+    });
   })
 );
 
@@ -755,12 +873,63 @@ app.delete(
 
 // ── Diagnostic Templates (SOPs) Routes ───────────────────────────────────────
 
+async function ensureTemplateTrilingual(templatesCol, tpl) {
+  if (!tpl) return tpl;
+  const needsTranslate =
+    !tpl.i18n ||
+    (tpl.title_en === tpl.title_ur && tpl.title_en === tpl.title_roman_ur && tpl.title_en.length > 0);
+  if (!needsTranslate) return tpl;
+
+  const rawSteps = (tpl.steps || []).map((s) => s.title_en || s.title_ur || s.title_roman_ur || '');
+  const tr = await translateFieldsToTrilingual({
+    title: tpl.title_en || tpl.title_ur || tpl.title_roman_ur || '',
+    steps: rawSteps,
+  });
+
+  const updatedSteps = (tpl.steps || []).map((s, idx) => ({
+    ...s,
+    title_en: tr.en.steps?.[idx] || s.title_en,
+    title_roman_ur: tr.roman_ur.steps?.[idx] || s.title_roman_ur,
+    title_ur: tr.ur.steps?.[idx] || s.title_ur,
+  }));
+
+  const updated = {
+    ...tpl,
+    title_en: tr.en.title || tpl.title_en,
+    title_roman_ur: tr.roman_ur.title || tpl.title_roman_ur,
+    title_ur: tr.ur.title || tpl.title_ur,
+    steps: updatedSteps,
+    i18n: tr,
+  };
+
+  try {
+    await templatesCol.updateOne(
+      { _id: tpl._id },
+      {
+        $set: {
+          title_en: updated.title_en,
+          title_roman_ur: updated.title_roman_ur,
+          title_ur: updated.title_ur,
+          steps: updatedSteps,
+          i18n: tr,
+        },
+      }
+    );
+  } catch {
+    // non-fatal
+  }
+  return updated;
+}
+
 app.get(
   '/api/templates',
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = await getDb();
-    const docs = await db.collection('diagnostic_templates').find({}).sort({ created_at: 1 }).toArray();
+    const templatesCol = db.collection('diagnostic_templates');
+    const rawDocs = await templatesCol.find({}).sort({ created_at: 1 }).toArray();
+    const docs = await Promise.all(rawDocs.map((t) => ensureTemplateTrilingual(templatesCol, t)));
+
     const templates = docs.map((t) => ({
       id: t._id,
       code: t.code,
@@ -785,38 +954,44 @@ app.post(
     }
 
     const cleanTitle = String(title_en).trim().slice(0, 120);
+    const rawStepTitles = Array.isArray(steps)
+      ? steps.filter((s) => s && s.title_en && String(s.title_en).trim()).map((s) => String(s.title_en).trim().slice(0, 160))
+      : [];
+
+    const tr = await translateFieldsToTrilingual({
+      title: cleanTitle,
+      steps: rawStepTitles,
+    });
+
     const code =
-      cleanTitle
+      (tr.en.title || cleanTitle)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_|_$/g, '') +
       '_' +
       Date.now().toString(36);
 
-    const parsedSteps = Array.isArray(steps)
-      ? steps
-          .filter((s) => s && s.title_en && String(s.title_en).trim())
-          .map((s, idx) => ({
-            id: `step_${crypto.randomUUID()}`,
-            step_order: idx + 1,
-            title_en: String(s.title_en).trim().slice(0, 160),
-            title_roman_ur: String(s.title_roman_ur || s.title_en).trim().slice(0, 160),
-            title_ur: String(s.title_ur || s.title_en).trim().slice(0, 160),
-            instruction_en: String(s.instruction_en || '').trim().slice(0, 300),
-            instruction_roman_ur: String(s.instruction_roman_ur || s.instruction_en || '').trim().slice(0, 300),
-            instruction_ur: String(s.instruction_ur || s.instruction_en || '').trim().slice(0, 300),
-            keywords: String(s.keywords || s.title_en).trim().slice(0, 200),
-          }))
-      : [];
+    const parsedSteps = rawStepTitles.map((s, idx) => ({
+      id: `step_${crypto.randomUUID()}`,
+      step_order: idx + 1,
+      title_en: tr.en.steps?.[idx] || s,
+      title_roman_ur: tr.roman_ur.steps?.[idx] || s,
+      title_ur: tr.ur.steps?.[idx] || s,
+      instruction_en: '',
+      instruction_roman_ur: '',
+      instruction_ur: '',
+      keywords: [tr.en.steps?.[idx], tr.roman_ur.steps?.[idx], tr.ur.steps?.[idx]].filter(Boolean).join(', ').toLowerCase(),
+    }));
 
     const doc = {
       _id: `tpl_${crypto.randomUUID()}`,
       code,
-      title_en: cleanTitle,
-      title_roman_ur: String(title_roman_ur || cleanTitle).trim().slice(0, 120),
-      title_ur: String(title_ur || cleanTitle).trim().slice(0, 120),
-      keywords: String(keywords || cleanTitle).trim().slice(0, 300),
+      title_en: tr.en.title || cleanTitle,
+      title_roman_ur: String(title_roman_ur || tr.roman_ur.title || cleanTitle).trim().slice(0, 120),
+      title_ur: String(title_ur || tr.ur.title || cleanTitle).trim().slice(0, 120),
+      keywords: [keywords, tr.en.title, tr.roman_ur.title, tr.ur.title].filter(Boolean).join(', ').slice(0, 350),
       steps: parsedSteps,
+      i18n: tr,
       created_at: new Date(),
     };
 

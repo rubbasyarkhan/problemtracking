@@ -10,6 +10,11 @@ import {
   getTemplateTitle,
 } from './diagnosticEngine.js';
 import { logger } from './logger.js';
+import {
+  translateFieldsToTrilingual,
+  ensureDocTrilingual,
+  pickLocalizedField,
+} from './translator.js';
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
@@ -142,24 +147,43 @@ const TOOL_DECLARATIONS = [
 
 async function findOrCreateMachine(db, userId, { name, model = '', location = '', aliases = '', notes = '' }) {
   const machines = await db.collection('machines').find({}).toArray();
-  const existing = findMachineInText(name, machines) ||
+  const existing =
+    findMachineInText(name, machines) ||
     machines.find((m) => m.name.toLowerCase() === String(name).trim().toLowerCase());
   if (existing) {
     return { machine: existing, created: false };
   }
+
+  const i18n = await translateFieldsToTrilingual({
+    name: String(name).trim().slice(0, 100),
+    model: String(model || '').trim().slice(0, 100),
+    location: String(location || '').trim().slice(0, 100),
+    notes: String(notes || '').trim().slice(0, 500),
+  });
+
+  const combinedAliases = [
+    aliases,
+    i18n.en.name,
+    i18n.roman_ur.name,
+    i18n.ur.name,
+  ]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+    .join(', ');
 
   const doc = {
     _id: `machine_${crypto.randomUUID()}`,
     name: String(name).trim().slice(0, 100),
     model: String(model || '').trim().slice(0, 100),
     location: String(location || '').trim().slice(0, 100),
-    aliases: String(aliases || '').trim().slice(0, 200),
+    aliases: combinedAliases.slice(0, 260),
     notes: String(notes || '').trim().slice(0, 500),
+    i18n,
     created_by: userId,
     created_at: new Date(),
   };
   await db.collection('machines').insertOne(doc);
-  logger.info('AI', 'Created machine via AI tool', { machineId: doc._id, name: doc.name });
+  logger.info('AI', 'Created trilingual machine via AI tool', { machineId: doc._id, name: doc.name });
   return { machine: doc, created: true };
 }
 
@@ -173,7 +197,12 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     return {
       ok: true,
       created,
-      machine: { id: machine._id, name: machine.name, location: machine.location, model: machine.model },
+      machine: {
+        id: machine._id,
+        name: pickLocalizedField(machine, 'name', lang, machine.name),
+        location: pickLocalizedField(machine, 'location', lang, machine.location),
+        model: pickLocalizedField(machine, 'model', lang, machine.model),
+      },
     };
   }
 
@@ -190,35 +219,40 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
   }
 
   if (name === 'create_problem_checklist') {
-    const titleEn = String(args.title_en || '').trim().slice(0, 120);
+    const rawTitle = String(args.title_en || '').trim().slice(0, 120);
+    const rawSteps = (Array.isArray(args.steps) ? args.steps : []).map((s) =>
+      String(s.title_en || '').trim().slice(0, 160)
+    );
+    const tr = await translateFieldsToTrilingual({ title: rawTitle, steps: rawSteps });
     const code =
-      titleEn.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') +
+      (tr.en.title || rawTitle).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') +
       '_' +
       Date.now().toString(36);
-    const steps = (Array.isArray(args.steps) ? args.steps : []).map((s, idx) => ({
+    const steps = rawSteps.map((s, idx) => ({
       id: `step_${crypto.randomUUID()}`,
       step_order: idx + 1,
-      title_en: String(s.title_en || '').trim().slice(0, 160),
-      title_roman_ur: String(s.title_roman_ur || s.title_en || '').trim().slice(0, 160),
-      title_ur: String(s.title_ur || s.title_en || '').trim().slice(0, 160),
+      title_en: tr.en.steps?.[idx] || s,
+      title_roman_ur: tr.roman_ur.steps?.[idx] || s,
+      title_ur: tr.ur.steps?.[idx] || s,
       instruction_en: '',
       instruction_roman_ur: '',
       instruction_ur: '',
-      keywords: String(s.title_en || '').toLowerCase(),
+      keywords: [tr.en.steps?.[idx], tr.roman_ur.steps?.[idx], tr.ur.steps?.[idx]].filter(Boolean).join(', ').toLowerCase(),
     }));
     const doc = {
       _id: `tpl_${crypto.randomUUID()}`,
       code,
-      title_en: titleEn,
-      title_roman_ur: String(args.title_roman_ur || titleEn).trim().slice(0, 120),
-      title_ur: String(args.title_ur || titleEn).trim().slice(0, 120),
-      keywords: String(args.keywords || titleEn).trim().slice(0, 300),
+      title_en: tr.en.title || rawTitle,
+      title_roman_ur: tr.roman_ur.title || rawTitle,
+      title_ur: tr.ur.title || rawTitle,
+      keywords: [args.keywords, tr.en.title, tr.roman_ur.title, tr.ur.title].filter(Boolean).join(', ').slice(0, 350),
       steps,
+      i18n: tr,
       created_at: new Date(),
     };
     await db.collection('diagnostic_templates').insertOne(doc);
     sideEffects.refreshTemplates = true;
-    return { ok: true, templateId: doc._id, title: doc.title_en, stepCount: steps.length };
+    return { ok: true, templateId: doc._id, title: getTemplateTitle(doc, lang), stepCount: steps.length };
   }
 
   if (name === 'start_diagnosis') {
@@ -234,8 +268,8 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     sideEffects.diagnosticCard = {
       type: 'diagnostic_card',
       machineId: machine._id,
-      machineName: machine.name,
-      machineLocation: machine.location,
+      machineName: pickLocalizedField(machine, 'name', lang, machine.name),
+      machineLocation: pickLocalizedField(machine, 'location', lang, machine.location),
       templateId: template._id,
       templateTitle: getTemplateTitle(template, lang),
       repeatWarning,
@@ -245,7 +279,7 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     sideEffects.activeTemplateId = template._id;
     return {
       ok: true,
-      machine: machine.name,
+      machine: pickLocalizedField(machine, 'name', lang, machine.name),
       problem: getTemplateTitle(template, lang),
       repeatWarning,
       topStep: topStep ? { title: topStep.title, pastFaults: topStep.machineFaultCount } : null,
@@ -263,32 +297,51 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     let template = findTemplateInText(args.problem_title, templates);
     let rootCauseStep = null;
 
-    const checkedList = Array.isArray(args.steps_checked) ? args.steps_checked : [];
+    const checkedList = Array.isArray(args.steps_checked) ? args.steps_checked.map((s) => String(s || '').trim()).filter(Boolean) : [];
+
+    // Translate problem, root cause, fix, and checked steps into all 3 languages in ONE call!
+    const repairI18n = await translateFieldsToTrilingual({
+      symptom_text: String(args.problem_title || '').trim(),
+      root_cause_text: String(args.root_cause || '').trim(),
+      fix_applied: String(args.fix_applied || '').trim(),
+      steps_checked: checkedList,
+    });
 
     if (!template) {
-      // Automatically create a reusable diagnostic template from the steps they checked + root cause!
-      const uniqueSteps = [];
+      const uniqueEn = [];
+      const uniqueRoman = [];
+      const uniqueUr = [];
       const seen = new Set();
-      for (const s of [...checkedList, args.root_cause]) {
-        const clean = String(s || '').trim();
-        if (clean && !seen.has(clean.toLowerCase())) {
-          seen.add(clean.toLowerCase());
-          uniqueSteps.push(clean);
+
+      const totalSteps = checkedList.length + 1;
+      for (let i = 0; i < totalSteps; i++) {
+        const isRoot = i === checkedList.length;
+        const sEn = isRoot ? repairI18n.en.root_cause_text : repairI18n.en.steps_checked?.[i] || checkedList[i];
+        const sRom = isRoot ? repairI18n.roman_ur.root_cause_text : repairI18n.roman_ur.steps_checked?.[i] || checkedList[i];
+        const sUr = isRoot ? repairI18n.ur.root_cause_text : repairI18n.ur.steps_checked?.[i] || checkedList[i];
+        const key = String(sEn || '').trim().toLowerCase();
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          uniqueEn.push(sEn);
+          uniqueRoman.push(sRom || sEn);
+          uniqueUr.push(sUr || sEn);
         }
       }
-      const stepDocs = uniqueSteps.map((s, idx) => ({
+
+      const stepDocs = uniqueEn.map((s, idx) => ({
         id: `step_${crypto.randomUUID()}`,
         step_order: idx + 1,
         title_en: s,
-        title_roman_ur: s,
-        title_ur: s,
+        title_roman_ur: uniqueRoman[idx],
+        title_ur: uniqueUr[idx],
         instruction_en: '',
         instruction_roman_ur: '',
         instruction_ur: '',
-        keywords: s.toLowerCase(),
+        keywords: [s, uniqueRoman[idx], uniqueUr[idx]].join(', ').toLowerCase(),
       }));
+
       const code =
-        String(args.problem_title || 'custom_issue')
+        String(repairI18n.en.symptom_text || 'custom_issue')
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '_')
           .replace(/^_|_$/g, '') +
@@ -298,11 +351,20 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       template = {
         _id: `tpl_${crypto.randomUUID()}`,
         code,
-        title_en: String(args.problem_title).trim().slice(0, 120),
-        title_roman_ur: String(args.problem_title).trim().slice(0, 120),
-        title_ur: String(args.problem_title).trim().slice(0, 120),
-        keywords: `${args.problem_title}, ${args.root_cause}`.toLowerCase().slice(0, 300),
+        title_en: repairI18n.en.symptom_text.slice(0, 120),
+        title_roman_ur: repairI18n.roman_ur.symptom_text.slice(0, 120),
+        title_ur: repairI18n.ur.symptom_text.slice(0, 120),
+        keywords: [
+          repairI18n.en.symptom_text,
+          repairI18n.roman_ur.symptom_text,
+          repairI18n.ur.symptom_text,
+          repairI18n.en.root_cause_text,
+        ]
+          .join(', ')
+          .toLowerCase()
+          .slice(0, 350),
         steps: stepDocs,
+        i18n: { en: { title: repairI18n.en.symptom_text }, roman_ur: { title: repairI18n.roman_ur.symptom_text }, ur: { title: repairI18n.ur.symptom_text } },
         created_at: new Date(),
       };
       await db.collection('diagnostic_templates').insertOne(template);
@@ -311,17 +373,22 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     } else {
       rootCauseStep = findMatchingStepInText(args.root_cause, template.steps || []);
       if (!rootCauseStep && args.root_cause) {
-        // Add the newly discovered root-cause step to the template so it gets prioritized next time!
         const newStep = {
           id: `step_${crypto.randomUUID()}`,
           step_order: (template.steps || []).length + 1,
-          title_en: String(args.root_cause).trim().slice(0, 160),
-          title_roman_ur: String(args.root_cause).trim().slice(0, 160),
-          title_ur: String(args.root_cause).trim().slice(0, 160),
+          title_en: repairI18n.en.root_cause_text.slice(0, 160),
+          title_roman_ur: repairI18n.roman_ur.root_cause_text.slice(0, 160),
+          title_ur: repairI18n.ur.root_cause_text.slice(0, 160),
           instruction_en: '',
           instruction_roman_ur: '',
           instruction_ur: '',
-          keywords: String(args.root_cause).toLowerCase(),
+          keywords: [
+            repairI18n.en.root_cause_text,
+            repairI18n.roman_ur.root_cause_text,
+            repairI18n.ur.root_cause_text,
+          ]
+            .join(', ')
+            .toLowerCase(),
         };
         await db
           .collection('diagnostic_templates')
@@ -337,10 +404,11 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
       machine_id: machine._id,
       template_id: template ? template._id : null,
       root_cause_step_id: rootCauseStep ? rootCauseStep.id : null,
-      symptom_text: String(args.problem_title || '').trim(),
-      root_cause_text: rootCauseStep ? getStepText(rootCauseStep, lang).title : String(args.root_cause || '').trim(),
-      fix_applied: String(args.fix_applied || '').trim(),
+      symptom_text: repairI18n.en.symptom_text,
+      root_cause_text: rootCauseStep ? rootCauseStep.title_en : repairI18n.en.root_cause_text,
+      fix_applied: repairI18n.en.fix_applied,
       steps_checked: checkedList.map((s) => ({ step: s, status: 'checked' })),
+      i18n: repairI18n,
       reported_by: user.id,
       language: lang,
       created_at: new Date(),
@@ -349,24 +417,27 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     sideEffects.refreshMachines = true;
     sideEffects.activeMachineId = machine._id;
     sideEffects.activeTemplateId = template ? template._id : null;
-    sideEffects.repairSaved = { repairLogId: logId, machineId: machine._id, machineName: machine.name };
+    sideEffects.repairSaved = {
+      repairLogId: logId,
+      machineId: machine._id,
+      machineName: pickLocalizedField(machine, 'name', lang, machine.name),
+    };
 
-    logger.info('AI', 'Repair & checked steps logged via AI tool', {
+    logger.info('AI', 'Trilingual repair & checked steps logged via AI tool', {
       logId,
       machine: machine.name,
       machineCreated,
       stepsCheckedCount: checkedList.length,
-      rootCause: args.root_cause,
     });
 
     return {
       ok: true,
       repairLogId: logId,
-      machineName: machine.name,
+      machineName: pickLocalizedField(machine, 'name', lang, machine.name),
       machineCreated,
       stepsCheckedRecorded: checkedList.length,
-      rootCause: args.root_cause,
-      fixApplied: args.fix_applied,
+      rootCause: repairI18n[lang]?.root_cause_text || args.root_cause,
+      fixApplied: repairI18n[lang]?.fix_applied || args.fix_applied,
     };
   }
 
@@ -375,33 +446,49 @@ async function executeToolCall(name, args, user, lang, sideEffects) {
     const machine = findMachineInText(args.machine_name, machines);
     if (!machine) return { ok: false, error: `Machine "${args.machine_name}" not found.` };
 
-    const logs = await db
-      .collection('repair_logs')
+    const logsCol = db.collection('repair_logs');
+    const rawLogs = await logsCol
       .find({ machine_id: machine._id })
       .sort({ created_at: -1 })
       .limit(15)
       .toArray();
 
+    // Ensure every log has trilingual i18n translations (auto-backfills legacy records!)
+    const logs = await Promise.all(
+      rawLogs.map((l) =>
+        ensureDocTrilingual(logsCol, l, (doc) => ({
+          symptom_text: doc.symptom_text || 'Machine Issue',
+          root_cause_text: doc.root_cause_text || 'Resolved',
+          fix_applied: doc.fix_applied || '',
+          steps_checked: Array.isArray(doc.steps_checked)
+            ? doc.steps_checked.map((s) => (typeof s === 'string' ? s : s.step || '')).filter(Boolean)
+            : [],
+        }))
+      )
+    );
+
     const formattedLogs = logs.map((l) => ({
       date: l.created_at instanceof Date ? l.created_at.toISOString().slice(0, 10) : String(l.created_at || '').slice(0, 10),
-      problem: l.symptom_text || 'Machine Issue',
-      root_cause: l.root_cause_text || 'Resolved',
-      fix: l.fix_applied || '',
-      steps_checked: Array.isArray(l.steps_checked)
-        ? l.steps_checked.map((s) => (typeof s === 'string' ? s : s.step || `Step ${s.step_order || ''} (${s.status || 'checked'})`))
+      problem: pickLocalizedField(l, 'symptom_text', lang, l.symptom_text || 'Machine Issue'),
+      root_cause: pickLocalizedField(l, 'root_cause_text', lang, l.root_cause_text || 'Resolved'),
+      fix: pickLocalizedField(l, 'fix_applied', lang, l.fix_applied || ''),
+      steps_checked: Array.isArray(l.i18n?.[lang]?.steps_checked)
+        ? l.i18n[lang].steps_checked
+        : Array.isArray(l.steps_checked)
+        ? l.steps_checked.map((s) => (typeof s === 'string' ? s : s.step || '')).filter(Boolean)
         : [],
     }));
 
     sideEffects.historyAccordion = {
       machineId: machine._id,
-      machineName: machine.name,
-      machineLocation: machine.location || '',
+      machineName: pickLocalizedField(machine, 'name', lang, machine.name),
+      machineLocation: pickLocalizedField(machine, 'location', lang, machine.location),
       items: formattedLogs,
     };
 
     return {
       ok: true,
-      machine: machine.name,
+      machine: pickLocalizedField(machine, 'name', lang, machine.name),
       totalLogs: formattedLogs.length,
       logs: formattedLogs,
     };

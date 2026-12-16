@@ -368,7 +368,8 @@ function switchView(viewName) {
 
 // ── Data Loading ─────────────────────────────────────────────────────────────
 async function loadMachines() {
-  const { machines } = await api('/api/machines');
+  const lang = state.activeLang || 'en';
+  const { machines } = await api(`/api/machines?lang=${encodeURIComponent(lang)}`);
   state.machines = machines;
   renderQuickMachineChips();
   if (state.currentView === 'machines') renderMachines();
@@ -698,6 +699,12 @@ async function executeUiActions(actions) {
           state.preferredLang = act.language;
           if (act.language !== 'auto') state.activeLang = act.language;
           applyLanguageUI();
+          await Promise.all([loadMachines(), loadTemplates()]);
+          if (state.currentView === 'machines') renderMachines();
+          if (state.currentView === 'sops') renderTemplates();
+          if (state.currentView === 'machine-task' && state.activeTaskMachineId) {
+            await openMachineTask(state.activeTaskMachineId, state.activeTaskTemplateId);
+          }
         }
         break;
       default:
@@ -1289,9 +1296,11 @@ async function openMachineTask(machineId, templateId = null, keepBanner = false)
 }
 
 async function openMachineHistory(machineId) {
-  const { machine, logs } = await api(`/api/machines/${machineId}/history`);
+  state.openHistoryMachineId = machineId;
+  const lang = state.activeLang || 'en';
+  const { machine, logs } = await api(`/api/machines/${machineId}/history?lang=${encodeURIComponent(lang)}`);
   $('history-modal-title').textContent = machine.name;
-  $('history-modal-subtitle').textContent = [machine.model, machine.location, machine.aliases]
+  $('history-modal-subtitle').textContent = [machine.model, machine.location]
     .filter(Boolean)
     .join(' · ');
 
@@ -1304,18 +1313,16 @@ async function openMachineHistory(machineId) {
       date: (l.created_at || '').slice(0, 10),
       problem: l.symptom_text || 'Machine Issue',
       root_cause:
-        state.activeLang === 'ur'
-          ? l.step_ur || l.root_cause_text
-          : state.activeLang === 'roman_ur'
-          ? l.step_roman_ur || l.root_cause_text
-          : l.step_en || l.root_cause_text,
+        l.root_cause_text ||
+        (lang === 'ur' ? l.step_ur : lang === 'roman_ur' ? l.step_roman_ur : l.step_en) ||
+        '—',
       fix: l.fix_applied || '',
-      steps_checked: [],
+      steps_checked: Array.isArray(l.steps_checked) ? l.steps_checked : [],
     }));
     body.appendChild(
       buildHistoryAccordionElement(
         { machineName: machine.name, machineLocation: machine.location || '', items },
-        state.activeLang || 'en'
+        lang
       )
     );
   }
@@ -1501,7 +1508,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('task-back-btn').addEventListener('click', () => switchView('machines'));
 
-  // Language switcher
+  // Language switcher — converts all UI AND user data into EN / Roman Urdu / Urdu!
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const lang = btn.dataset.lang;
@@ -1516,10 +1523,19 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       clientLog('info', 'UI', 'Language switched', { preferredLang: lang, voiceLang: state.voiceLang });
       applyLanguageUI();
+
+      // Reload localized data from MongoDB for the newly selected language
+      await Promise.all([loadMachines(), loadTemplates()]);
       if (state.currentView === 'machines') renderMachines();
       if (state.currentView === 'sops') renderTemplates();
       if (state.currentView === 'machine-task' && state.activeTaskMachineId) {
         openMachineTask(state.activeTaskMachineId, state.activeTaskTemplateId);
+      }
+      if (
+        state.openHistoryMachineId &&
+        !$('modal-machine-history').classList.contains('hidden')
+      ) {
+        openMachineHistory(state.openHistoryMachineId);
       }
       try {
         await api('/api/auth/language', {
