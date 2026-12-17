@@ -59,6 +59,7 @@ const I18N = {
     step1Label: 'Step 1 — Pick Machine',
     step2Label: 'Step 2 — Pick Problem',
     pickMachineFirst: 'First tap a machine above, then tap the problem.',
+    logoutBtn: 'Logout',
   },
   roman_ur: {
     navDiagnose: 'Machine Fix',
@@ -96,6 +97,7 @@ const I18N = {
     step1Label: 'Step 1 — Machine Chunein',
     step2Label: 'Step 2 — Masla Chunein',
     pickMachineFirst: 'Pehle upar se machine chunein, phir masla select karein.',
+    logoutBtn: 'Logout',
   },
   ur: {
     navDiagnose: 'مرمت کریں',
@@ -133,6 +135,7 @@ const I18N = {
     step1Label: 'مرحلہ 1 — مشین منتخب کریں',
     step2Label: 'مرحلہ 2 — مسئلہ منتخب کریں',
     pickMachineFirst: 'پہلے اوپر سے مشین منتخب کریں، پھر مسئلہ چنیں۔',
+    logoutBtn: 'لاگ آؤٹ',
   },
   ja: {
     navDiagnose: '機械の修理',
@@ -170,6 +173,7 @@ const I18N = {
     step1Label: 'ステップ 1 — 機械を選択',
     step2Label: 'ステップ 2 — 問題を選択',
     pickMachineFirst: 'まず上の機械を選び、次に問題を選択してください。',
+    logoutBtn: 'ログアウト',
   },
 };
 
@@ -1636,16 +1640,27 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   async function doLogout() {
-    await api('/api/auth/logout', { method: 'POST' });
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // still clear client session even if network hiccups
+    }
+    closeAiDrawer();
+    if ($('ai-fab')) $('ai-fab').classList.add('hidden');
     state.user = null;
+    state.messages = [];
+    state.machines = [];
+    state.templates = [];
+    state.activeContext = { machineId: null, templateId: null, symptomText: null };
+    if ($('auth-form')) $('auth-form').reset();
     $('app-shell').classList.add('hidden');
     $('auth-screen').classList.remove('hidden');
   }
 
-  $('logout-btn').addEventListener('click', doLogout);
-  if ($('mobile-logout-btn')) {
-    $('mobile-logout-btn').addEventListener('click', doLogout);
-  }
+  ['logout-btn', 'topbar-logout-btn', 'mobile-logout-btn'].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener('click', doLogout);
+  });
 
   // Quick-fix chips in Save Repair modal
   document.querySelectorAll('.quick-fix-chip').forEach((chip) => {
