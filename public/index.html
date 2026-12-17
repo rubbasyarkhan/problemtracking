@@ -152,7 +152,10 @@
           </div>
 
           <div class="composer-bar">
-            <button id="voice-lang-toggle" class="voice-lang-pill" type="button" title="Switch voice language (Urdu / English)">
+            <button id="noise-mode-toggle" class="voice-lang-pill noise-pill active" type="button" title="Industrial Noise-Shield ON (filters loud machine noise)">
+              🛡️
+            </button>
+            <button id="voice-lang-toggle" class="voice-lang-pill" type="button" title="Switch voice language (Urdu / English / Japanese)">
               اردو
             </button>
             <button id="mic-btn" class="mic-btn" type="button" aria-label="Tap to speak in Urdu or English" title="Tap to speak in Urdu or English">
@@ -391,6 +394,7 @@
           <span id="ai-drawer-title" class="gemini-sheet-title">RepairIQ AI</span>
         </div>
         <div class="gemini-sheet-controls">
+          <button id="ai-noise-mode-btn" class="gemini-noise-pill active" type="button" title="Toggle Industrial Noise-Shield Mode">🛡️ Noise Shield</button>
           <button id="ai-voice-lang-btn" class="gemini-lang-pill" type="button" title="Switch voice language">اردو</button>
           <button id="ai-drawer-close" class="gemini-close-btn" type="button" aria-label="Close Voice Assistant">&times;</button>
         </div>
@@ -409,6 +413,13 @@
           <div id="ai-voice-status" class="gemini-status-line">
             <span id="ai-voice-dot" class="voice-pulse"></span>
             <span id="ai-voice-status-text">Listening...</span>
+          </div>
+          <div id="ai-level-meter" class="voice-level-meter hidden" aria-hidden="true">
+            <span class="voice-level-bar"></span>
+            <span class="voice-level-bar"></span>
+            <span class="voice-level-bar"></span>
+            <span class="voice-level-bar"></span>
+            <span class="voice-level-bar"></span>
           </div>
         </div>
 

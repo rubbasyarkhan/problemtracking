@@ -750,3 +750,109 @@ ${JSON.stringify(activeContext || {})}`;
 
   return null;
 }
+
+/**
+ * Factory-grade noise-resilient speech transcription using Gemini multimodal audio.
+ * Filters out loud industrial machinery noise and uses existing workshop machine names
+ * as vocabulary hints to avoid mishearing names/parts.
+ */
+export async function transcribeIndustrialAudio({ audioBase64, mimeType = 'audio/webm', preferredLang = 'auto' }) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured for Noise-Shield audio transcription.');
+  }
+
+  const db = await getDb();
+  const machines = await db
+    .collection('machines')
+    .find({}, { projection: { name: 1, location: 1, aliases: 1 } })
+    .limit(50)
+    .toArray();
+
+  const knownMachines = machines
+    .map((m) => [m.name, m.location, m.aliases].filter(Boolean).join(' '))
+    .filter(Boolean)
+    .join(', ');
+
+  const langHint =
+    preferredLang === 'ja'
+      ? 'The technician is speaking Japanese (日本語). Output the transcript in natural Japanese.'
+      : preferredLang === 'ur'
+      ? 'The technician is speaking Urdu (اردو). Output the transcript in clean Urdu script.'
+      : preferredLang === 'roman_ur'
+      ? 'The technician is speaking Urdu/Roman Urdu. Output the transcript in clean Roman Urdu (Latin A-Z script).'
+      : preferredLang === 'en'
+      ? 'The technician is speaking English. Output the transcript in clean English.'
+      : 'Detect the technician language (English, Urdu, Roman Urdu, or Japanese) and transcribe faithfully in that language.';
+
+  const prompt = `You are an industrial workshop speech-to-text specialist working in a LOUD factory environment.
+
+CRITICAL INSTRUCTIONS:
+1. IGNORE all background factory/machine noise (motors, fans, compressors, metal clanking, HVAC roar, distant chatter).
+2. Transcribe ONLY the clear foreground speech of the technician speaking directly into the microphone.
+3. ${langHint}
+4. Known workshop machines & locations for accurate spelling: ${knownMachines || '(none yet)'}.
+   Common workshop terms: machine, table, fan, motor, capacitor, bearing, belt, breaker, voltage, wiring, sensor, LCD, speaker, CNC, compressor, pump, jammed, overheating, pending, fixed, replaced.
+5. NEVER invent or hallucinate words if the audio only contains machine noise or unintelligible sound. If there is no clear human speech, return {"hasSpeech": false, "confidence": "low", "transcript": ""}.
+6. Return ONLY valid JSON with keys:
+   - "hasSpeech": boolean
+   - "confidence": "high" | "medium" | "low"
+   - "transcript": string (clean transcription of what the technician actually said, no extra commentary)`;
+
+  const cleanMime = String(mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { inlineData: { mimeType: cleanMime, data: audioBase64 } },
+            { text: prompt },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.0,
+        responseMimeType: 'application/json',
+        maxOutputTokens: 500,
+      },
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    logger.error('VOICE', 'Gemini audio transcription failed', { status: resp.status, body: errText.slice(0, 240) });
+    throw new Error(`Audio transcription failed (${resp.status}). Please try again.`);
+  }
+
+  const data = await resp.json();
+  const rawText = (data.candidates?.[0]?.content?.parts || [])
+    .map((p) => p.text || '')
+    .join('')
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+
+  try {
+    const parsed = JSON.parse(rawText);
+    const transcript = String(parsed.transcript || '').trim();
+    const hasSpeech = Boolean(parsed.hasSpeech && transcript.length >= 2);
+    const confidence = ['high', 'medium', 'low'].includes(parsed.confidence) ? parsed.confidence : 'medium';
+    logger.info('VOICE', 'Noise-Shield audio transcribed', {
+      hasSpeech,
+      confidence,
+      chars: transcript.length,
+      mimeType: cleanMime,
+      preferredLang,
+    });
+    return { hasSpeech, confidence, transcript };
+  } catch (err) {
+    logger.warn('VOICE', 'Failed to parse Gemini audio JSON', { error: err.message, rawPreview: rawText.slice(0, 120) });
+    return { hasSpeech: false, confidence: 'low', transcript: '' };
+  }
+}

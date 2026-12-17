@@ -2614,3 +2614,54 @@ html, body {
     display: none;
   }
 }
+
+/* ── Industrial Noise-Shield Mode & Live Voice Level Meter ── */
+.noise-pill {
+  padding: 0 9px;
+  font-size: 0.9rem;
+}
+
+.noise-pill.active,
+.gemini-noise-pill.active {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #166534;
+}
+
+.gemini-noise-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.voice-level-meter {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  margin-top: 4px;
+}
+
+.voice-level-meter.hidden {
+  display: none;
+}
+
+.voice-level-bar {
+  width: 5px;
+  height: 6px;
+  border-radius: 999px;
+  background: #16a34a;
+  transition: height 0.08s ease;
+}

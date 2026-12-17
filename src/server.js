@@ -9,7 +9,7 @@ import {
   getStepText,
   getTemplateTitle,
 } from './diagnosticEngine.js';
-import { runAiAssistant } from './aiAgent.js';
+import { runAiAssistant, transcribeIndustrialAudio } from './aiAgent.js';
 import {
   translateFieldsToTrilingual,
   ensureDocTrilingual,
@@ -40,6 +40,7 @@ app.set('trust proxy', 1);
 
 app.use(securityHeaders);
 app.use(csrfOriginCheck);
+app.use('/api/voice/transcribe', express.json({ limit: '4mb' }));
 app.use(express.json({ limit: '64kb' }));
 
 const apiLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 120, scope: 'API' });
@@ -407,6 +408,47 @@ app.delete(
     const db = await getDb();
     await db.collection('chat_messages').deleteMany({ user_id: req.user.id });
     res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/voice/transcribe',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { audioBase64, mimeType, preferredLang } = req.body || {};
+    if (!audioBase64 || typeof audioBase64 !== 'string' || audioBase64.length < 100) {
+      return res.status(400).json({ error: 'Audio recording is too short or empty.' });
+    }
+    if (audioBase64.length > 3.8 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Audio recording is too long. Please keep clips under 2 minutes.' });
+    }
+    const allowedMimes = ['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp3', 'audio/aac'];
+    const cleanMime = String(mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+    if (!allowedMimes.includes(cleanMime)) {
+      return res.status(400).json({ error: 'Unsupported audio format.' });
+    }
+
+    const lang = ['auto', 'en', 'roman_ur', 'ur', 'ja'].includes(preferredLang)
+      ? preferredLang
+      : req.user.preferred_lang || 'auto';
+
+    const result = await transcribeIndustrialAudio({
+      audioBase64,
+      mimeType: cleanMime,
+      preferredLang: lang,
+    });
+
+    persistLogToMongo(
+      logger.info('VOICE', 'Industrial Noise-Shield transcription completed', {
+        userId: req.user.id,
+        hasSpeech: result.hasSpeech,
+        confidence: result.confidence,
+        chars: result.transcript.length,
+        lang,
+      })
+    );
+
+    res.json(result);
   })
 );
 

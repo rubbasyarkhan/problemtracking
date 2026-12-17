@@ -7,7 +7,8 @@ const state = {
   currentView: 'diagnose',
   preferredLang: 'auto', // 'auto' | 'en' | 'roman_ur' | 'ur'
   activeLang: 'en', // tracks last detected/selected language for UI labels
-  voiceLang: 'ur-PK', // 'ur-PK' | 'en-US'
+  voiceLang: 'ur-PK', // 'ur-PK' | 'en-US' | 'ja-JP'
+  noiseShieldEnabled: localStorage.getItem('repairiq_noise_shield') !== 'false',
   isRecording: false,
   recognition: null,
   machines: [],
@@ -649,7 +650,12 @@ function buildDiagnosticCard(meta, lang) {
 
 // ── Send Chat Message ────────────────────────────────────────────────────────
 async function sendChatMessage(rawText) {
-  // If mic is currently recording, stop it cleanly first and send the full captured text
+  // If Noise-Shield recorder is active, stop it so onstop transcribes & sends cleanly
+  if (nsMediaRecorder && rawText === undefined) {
+    stopVoiceRecording('send_pressed');
+    return;
+  }
+  // If browser SpeechRecognition is active, stop it cleanly first and send the full captured text
   if (state.userWantsRecording || state.isRecording) {
     stopVoiceRecording('send_pressed');
   }
@@ -1169,7 +1175,351 @@ function launchRecognitionSession(isAutoRestart = false) {
   }
 }
 
+// ── Industrial Noise-Shield Mode (Web Audio DSP Filter + Gemini Audio AI) ───
+let nsMediaRecorder = null;
+let nsRawStream = null;
+let nsAudioCtx = null;
+let nsChunks = [];
+let nsLevelRaf = null;
+let nsCancelOnStop = false;
+let nsAutoSendTarget = null; // 'ai' | 'home' | null
+
+function canUseNoiseShield() {
+  return Boolean(
+    state.noiseShieldEnabled &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === 'function' &&
+      typeof window.MediaRecorder === 'function'
+  );
+}
+
+function updateNoiseShieldButtons() {
+  const on = state.noiseShieldEnabled;
+  const homeBtn = $('noise-mode-toggle');
+  if (homeBtn) {
+    homeBtn.classList.toggle('active', on);
+    homeBtn.textContent = on ? '🛡️' : '⚡';
+    homeBtn.title = on
+      ? 'Industrial Noise-Shield ON (filters loud factory noise) — Tap to switch to Quick Live'
+      : 'Quick Live Mode (quiet room) — Tap to enable Industrial Noise-Shield';
+  }
+  const aiBtn = $('ai-noise-mode-btn');
+  if (aiBtn) {
+    aiBtn.classList.toggle('active', on);
+    aiBtn.textContent = on ? '🛡️ Noise Shield' : '⚡ Quick Live';
+  }
+  updateRealtimeHintText();
+}
+
+function toggleNoiseShield() {
+  const wasRecording = state.userWantsRecording || state.isRecording;
+  if (wasRecording) stopVoiceRecording('mode_switch');
+  state.noiseShieldEnabled = !state.noiseShieldEnabled;
+  try {
+    localStorage.setItem('repairiq_noise_shield', state.noiseShieldEnabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+  updateNoiseShieldButtons();
+  clientLog('info', 'VOICE', 'Noise-Shield mode toggled', { noiseShieldEnabled: state.noiseShieldEnabled });
+  showVoiceBanner(
+    state.noiseShieldEnabled
+      ? '🛡️ Industrial Noise-Shield ON — filters loud machine noise'
+      : '⚡ Quick Live Mode ON — best for quiet rooms',
+    'info',
+    2500
+  );
+}
+
+function stopLevelMeter() {
+  if (nsLevelRaf) {
+    cancelAnimationFrame(nsLevelRaf);
+    nsLevelRaf = null;
+  }
+  const meter = $('ai-level-meter');
+  if (meter) {
+    meter.classList.add('hidden');
+    meter.querySelectorAll('.voice-level-bar').forEach((b) => {
+      b.style.height = '6px';
+    });
+  }
+}
+
+function startLevelMeter(analyser) {
+  const meter = $('ai-level-meter');
+  if (!meter || !analyser) return;
+  meter.classList.remove('hidden');
+  const bars = Array.from(meter.querySelectorAll('.voice-level-bar'));
+  const dataArr = new Uint8Array(analyser.frequencyBinCount);
+
+  function tick() {
+    if (!state.isRecording || !nsMediaRecorder) {
+      stopLevelMeter();
+      return;
+    }
+    analyser.getByteFrequencyData(dataArr);
+    const step = Math.max(1, Math.floor(dataArr.length / bars.length));
+    bars.forEach((bar, i) => {
+      let sum = 0;
+      for (let j = 0; j < step; j++) sum += dataArr[i * step + j] || 0;
+      const avg = sum / step;
+      const px = Math.max(5, Math.min(22, Math.round((avg / 180) * 22)));
+      bar.style.height = `${px}px`;
+    });
+    nsLevelRaf = requestAnimationFrame(tick);
+  }
+  nsLevelRaf = requestAnimationFrame(tick);
+}
+
+function cleanupNoiseShieldResources() {
+  stopLevelMeter();
+  if (nsRawStream) {
+    nsRawStream.getTracks().forEach((t) => {
+      try {
+        t.stop();
+      } catch {
+        // ignore
+      }
+    });
+    nsRawStream = null;
+  }
+  if (nsAudioCtx) {
+    nsAudioCtx.close().catch(() => {});
+    nsAudioCtx = null;
+  }
+  nsMediaRecorder = null;
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      const idx = dataUrl.indexOf(',');
+      resolve(idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function startNoiseShieldRecording() {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  cleanupNoiseShieldResources();
+  nsChunks = [];
+  nsCancelOnStop = false;
+  nsAutoSendTarget = isAiDrawerOpen() ? 'ai' : null;
+  state.userWantsRecording = true;
+
+  try {
+    // 1. Hardware beamforming + OS noise suppression
+    nsRawStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        noiseSuppression: true,
+        echoCancellation: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+
+    // 2. Web Audio API Industrial DSP Bandpass (250Hz - 3600Hz) + Compressor
+    let recordStream = nsRawStream;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      nsAudioCtx = new AudioCtx();
+      const source = nsAudioCtx.createMediaStreamSource(nsRawStream);
+
+      const highpass = nsAudioCtx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 250; // cuts deep motor/fan/compressor rumble
+      highpass.Q.value = 0.8;
+
+      const lowpass = nsAudioCtx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 3600; // cuts high metallic whine & hiss
+      lowpass.Q.value = 0.8;
+
+      const compressor = nsAudioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -24;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.15;
+
+      const analyser = nsAudioCtx.createAnalyser();
+      analyser.fftSize = 64;
+
+      const dest = nsAudioCtx.createMediaStreamDestination();
+      source.connect(highpass);
+      highpass.connect(lowpass);
+      lowpass.connect(compressor);
+      compressor.connect(analyser);
+      analyser.connect(dest);
+
+      recordStream = dest.stream;
+      startLevelMeter(analyser);
+    }
+
+    const preferredMimes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    const chosenMime = preferredMimes.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const recOpts = chosenMime ? { mimeType: chosenMime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+    const recorder = new MediaRecorder(recordStream, recOpts);
+    nsMediaRecorder = recorder;
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) nsChunks.push(e.data);
+    };
+
+    recorder.onstop = async () => {
+      const wasCanceled = nsCancelOnStop;
+      const autoTarget = nsAutoSendTarget;
+      const mime = recorder.mimeType || chosenMime || 'audio/webm';
+      const chunks = nsChunks.slice();
+      nsChunks = [];
+      cleanupNoiseShieldResources();
+      stopRecordingUI();
+
+      if (wasCanceled || chunks.length === 0) return;
+      const blob = new Blob(chunks, { type: mime });
+      if (blob.size < 400) return;
+
+      const effectiveLang =
+        state.preferredLang !== 'auto'
+          ? state.preferredLang
+          : state.voiceLang === 'ja-JP'
+          ? 'ja'
+          : state.voiceLang === 'ur-PK'
+          ? 'ur'
+          : 'en';
+
+      if (isAiDrawerOpen()) updateGeminiOrbState('thinking');
+      showVoiceBanner(
+        effectiveLang === 'ja'
+          ? '🛡️ 工場ノイズを除去して音声を解析中...'
+          : effectiveLang === 'ur'
+          ? '🛡️ مشینوں کا شور ہٹا کر آواز سمجھی جا رہی ہے...'
+          : effectiveLang === 'roman_ur'
+          ? '🛡️ Machine ka shor hata kar awaz samjhi ja rahi hai...'
+          : '🛡️ Filtering machine noise & transcribing...',
+        'info'
+      );
+
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const res = await api('/api/voice/transcribe', {
+          method: 'POST',
+          body: JSON.stringify({
+            audioBase64,
+            mimeType: mime,
+            preferredLang: effectiveLang,
+          }),
+        });
+
+        if (!res.hasSpeech || !res.transcript) {
+          if (isAiDrawerOpen()) updateGeminiOrbState('idle');
+          showVoiceBanner(
+            effectiveLang === 'ja'
+              ? '⚠️ 機械音のみ検出されました。マイクに近づけてもう一度はっきり話してください。'
+              : effectiveLang === 'ur'
+              ? '⚠️ صرف مشین کا شور سنائی دیا۔ مائیک قریب کر کے صاف بولیں۔'
+              : effectiveLang === 'roman_ur'
+              ? '⚠️ Sirf machine ka shor sunai diya. Mic qareeb kar ke saaf bolein.'
+              : '⚠️ Only machine noise detected. Hold the mic closer and speak clearly.',
+            'error',
+            4500
+          );
+          return;
+        }
+
+        const targetInput = isAiDrawerOpen() ? $('ai-chat-input') : $('chat-input');
+        if (targetInput) {
+          targetInput.value = res.transcript;
+          targetInput.dir = effectiveLang === 'ur' ? 'rtl' : 'ltr';
+        }
+
+        // Safety gate: if audio was very noisy (low confidence), let user review before saving!
+        if (res.confidence === 'low') {
+          if (isAiDrawerOpen()) updateGeminiOrbState('idle');
+          showVoiceBanner(
+            effectiveLang === 'ja'
+              ? '⚠️ 騒音が大きいため内容を確認し、Enter/送信を押してください。'
+              : effectiveLang === 'ur'
+              ? '⚠️ شور زیادہ تھا — براہ کرم تحریر چیک کر کے Enter/Send دبائیں۔'
+              : effectiveLang === 'roman_ur'
+              ? '⚠️ Shor zyada tha — text check kar ke Enter ya Send dabayein.'
+              : '⚠️ Heavy noise detected — please verify text, then press Enter or Send.',
+            'info',
+            5000
+          );
+          return;
+        }
+
+        hideVoiceBanner();
+        if (autoTarget === 'ai' && isAiDrawerOpen()) {
+          await runVoiceCommand();
+        } else if (autoTarget === 'home') {
+          await sendChatMessage(res.transcript);
+        }
+      } catch (err) {
+        if (isAiDrawerOpen()) updateGeminiOrbState('idle');
+        showVoiceBanner(err.message || 'Audio transcription failed.', 'error', 5000);
+      }
+    };
+
+    recorder.start(250);
+    state.isRecording = true;
+    $('mic-btn').classList.add('recording');
+    if ($('ai-mic-btn')) $('ai-mic-btn').classList.add('recording');
+    if (isAiDrawerOpen()) updateGeminiOrbState('listening');
+
+    const lang = state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang;
+    showVoiceBanner(
+      lang === 'ja'
+        ? '🛡️ ノイズ除去録音中... 話し終えたら赤いマイクを押してください'
+        : lang === 'ur'
+        ? '🛡️ شور فلٹر آن ہے — بول کر لال مائیک بٹن دبائیں'
+        : lang === 'roman_ur'
+        ? '🛡️ Noise-Shield ON — bol kar red mic button dabayein'
+        : '🛡️ Noise-Shield ON — speak close to mic, tap red mic when done',
+      'recording'
+    );
+    clientLog('info', 'VOICE', 'Noise-Shield DSP recording started', { mimeType: chosenMime || 'default' });
+  } catch (err) {
+    state.userWantsRecording = false;
+    cleanupNoiseShieldResources();
+    stopRecordingUI();
+    clientLog('error', 'VOICE', 'Noise-Shield mic failed', { error: err.message });
+    showVoiceBanner(formatVoiceErrorMessage(err.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'), 'error', 5000);
+  }
+}
+
+function stopNoiseShieldRecording(reason = 'manual_stop') {
+  state.userWantsRecording = false;
+  if (reason === 'voice_overlay_closed' || reason === 'mode_switch' || reason === 'lang_switch') {
+    nsCancelOnStop = true;
+  } else if (reason === 'send_pressed') {
+    nsAutoSendTarget = 'home';
+  } else if (isAiDrawerOpen()) {
+    nsAutoSendTarget = 'ai';
+  }
+  if (nsMediaRecorder && nsMediaRecorder.state !== 'inactive') {
+    try {
+      nsMediaRecorder.stop();
+    } catch {
+      cleanupNoiseShieldResources();
+      stopRecordingUI();
+    }
+  } else {
+    cleanupNoiseShieldResources();
+    stopRecordingUI();
+  }
+}
+
 function startVoiceRecognition() {
+  if (canUseNoiseShield()) {
+    startNoiseShieldRecording();
+    return;
+  }
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -1185,6 +1535,10 @@ function startVoiceRecognition() {
 }
 
 function stopVoiceRecording(reason = 'manual_stop') {
+  if (nsMediaRecorder) {
+    stopNoiseShieldRecording(reason);
+    return;
+  }
   state.userWantsRecording = false;
   clearRealtimeRunTimer();
   if (voiceRestartTimer) {
@@ -1204,7 +1558,7 @@ function stopVoiceRecording(reason = 'manual_stop') {
 }
 
 function toggleRecording() {
-  if (state.userWantsRecording || state.isRecording) {
+  if (state.userWantsRecording || state.isRecording || nsMediaRecorder) {
     stopVoiceRecording('mic_toggled_off');
   } else {
     startVoiceRecognition();
@@ -1215,6 +1569,7 @@ function stopRecordingUI() {
   state.isRecording = false;
   $('mic-btn').classList.remove('recording');
   if ($('ai-mic-btn')) $('ai-mic-btn').classList.remove('recording');
+  stopLevelMeter();
   hideVoiceBanner();
 }
 
@@ -1735,7 +2090,10 @@ document.addEventListener('DOMContentLoaded', () => {
     clientLog('info', 'CHAT', 'Conversation cleared');
   });
 
-  // Voice controls (3-way toggle: Urdu -> English -> Japanese)
+  // Voice controls (3-way toggle: Urdu -> English -> Japanese + Industrial Noise-Shield)
+  updateNoiseShieldButtons();
+  if ($('noise-mode-toggle')) $('noise-mode-toggle').addEventListener('click', toggleNoiseShield);
+  if ($('ai-noise-mode-btn')) $('ai-noise-mode-btn').addEventListener('click', toggleNoiseShield);
   $('mic-btn').addEventListener('click', toggleRecording);
   $('voice-lang-toggle').addEventListener('click', () => {
     cycleVoiceLang();
@@ -1787,7 +2145,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('ai-mic-btn').addEventListener('click', () => {
     toggleRecording();
-    updateGeminiOrbState(state.userWantsRecording ? 'listening' : 'idle');
+    if (!nsMediaRecorder) {
+      updateGeminiOrbState(state.userWantsRecording ? 'listening' : 'idle');
+    }
   });
 
   $('ai-voice-lang-btn').addEventListener('click', () => {
@@ -1927,6 +2287,18 @@ function updateRealtimeHintText() {
   const hint = $('ai-realtime-hint');
   if (!hint) return;
   const lang = state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang;
+  if (state.noiseShieldEnabled) {
+    if (lang === 'ja') {
+      hint.textContent = '🛡️ 騒音カット有効 — 話し終えたら赤いマイクを押す';
+    } else if (lang === 'ur') {
+      hint.textContent = '🛡️ شور فلٹر آن — بول کر لال مائیک دبائیں';
+    } else if (lang === 'roman_ur') {
+      hint.textContent = '🛡️ Noise-Shield ON — bol kar red mic dabayein';
+    } else {
+      hint.textContent = '🛡️ Noise-Shield ON — tap red mic when done';
+    }
+    return;
+  }
   if (lang === 'ja') {
     hint.textContent = '話して少し待つと自動で実行されます';
   } else if (lang === 'ur') {
