@@ -645,12 +645,12 @@ app.post(
 
     const confirmText =
       lang === 'ja'
-        ? `✅ **${machine.name}** の修理を記録しました！\n• **原因:** ${rootCauseText}\n• **対応:** ${fixText}\n\n次回同じ症状が出た時は、この手順が最初に表示されます。`
+        ? `**${machine.name}** の修理を記録しました。\n• **原因:** ${rootCauseText}\n• **対応:** ${fixText}\n\n次回同じ症状が出た時は、この手順が最初に表示されます。`
         : lang === 'ur'
-        ? `✅ **${machine.name}** کی مرمت محفوظ ہو گئی!\n• **اصل خرابی:** ${rootCauseText}\n• **نوٹ:** ${fixText}\n\nاگلی بار یہی مسئلہ آنے پر یہ سٹیپ سب سے اوپر دکھایا جائے گا۔`
+        ? `**${machine.name}** کی مرمت محفوظ ہو گئی!\n• **اصل خرابی:** ${rootCauseText}\n• **نوٹ:** ${fixText}\n\nاگلی بار یہی مسئلہ آنے پر یہ سٹیپ سب سے اوپر دکھایا جائے گا۔`
         : lang === 'roman_ur'
-        ? `✅ **${machine.name}** ki repair save ho gayi!\n• **Asal Kharabi:** ${rootCauseText}\n• **Note:** ${fixText}\n\nAgli baar yahi masla aane par ye step sab se upar aayega.`
-        : `✅ Repair logged for **${machine.name}**!\n• **Root Cause:** ${rootCauseText}\n• **Fix:** ${fixText}\n\nNext time this symptom occurs on ${machine.name}, this step will appear first.`;
+        ? `**${machine.name}** ki repair save ho gayi!\n• **Asal Kharabi:** ${rootCauseText}\n• **Note:** ${fixText}\n\nAgli baar yahi masla aane par ye step sab se upar aayega.`
+        : `Repair logged for **${machine.name}**.\n• **Root Cause:** ${rootCauseText}\n• **Fix:** ${fixText}\n\nNext time this symptom occurs on ${machine.name}, this step will appear first.`;
 
     const botMsgId = `msg_${crypto.randomUUID()}`;
     await db.collection('chat_messages').insertOne({

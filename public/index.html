@@ -119,6 +119,10 @@
         </div>
 
         <div class="topbar-right">
+          <button id="topbar-noise-btn" class="topbar-noise-pill active" type="button" title="Toggle Industrial Noise-Shield Mode">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span id="topbar-noise-label">Noise Shield: ON</span>
+          </button>
           <div class="lang-switcher" role="group" aria-label="Language Preference">
             <button class="lang-btn active" data-lang="auto" type="button">Auto</button>
             <button class="lang-btn" data-lang="en" type="button">EN</button>
@@ -152,9 +156,6 @@
           </div>
 
           <div class="composer-bar">
-            <button id="noise-mode-toggle" class="voice-lang-pill noise-pill active" type="button" title="Industrial Noise-Shield ON (filters loud machine noise)">
-              🛡️
-            </button>
             <button id="voice-lang-toggle" class="voice-lang-pill" type="button" title="Switch voice language (Urdu / English / Japanese)">
               اردو
             </button>
@@ -351,7 +352,7 @@
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" data-close-modal="modal-resolve-fault">Cancel</button>
-          <button type="submit" class="btn btn-success btn-lg" data-i18n="saveFixBtn">✓ Save Fix</button>
+          <button type="submit" class="btn btn-success btn-lg" data-i18n="saveFixBtn">Save Fix</button>
         </div>
       </form>
     </div>
@@ -394,7 +395,10 @@
           <span id="ai-drawer-title" class="gemini-sheet-title">RepairIQ AI</span>
         </div>
         <div class="gemini-sheet-controls">
-          <button id="ai-noise-mode-btn" class="gemini-noise-pill active" type="button" title="Toggle Industrial Noise-Shield Mode">🛡️ Noise Shield</button>
+          <button id="ai-noise-mode-btn" class="gemini-noise-pill active" type="button" title="Toggle Industrial Noise-Shield Mode">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Noise Shield: ON</span>
+          </button>
           <button id="ai-voice-lang-btn" class="gemini-lang-pill" type="button" title="Switch voice language">اردو</button>
           <button id="ai-drawer-close" class="gemini-close-btn" type="button" aria-label="Close Voice Assistant">&times;</button>
         </div>

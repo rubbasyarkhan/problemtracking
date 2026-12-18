@@ -472,10 +472,10 @@ export async function processChatMessage(user, message, activeContext = {}) {
 
         const reply =
           lang === 'ur'
-            ? `✅ نئی مشین **${savedMachine.name}** محفوظ ہو گئی ہے!${hasExtraDetail ? '\nآپ کی بتائی گئی تفصیل بھی اس کی ہسٹری میں درج کر دی گئی ہے۔' : ''}`
+            ? `نئی مشین **${savedMachine.name}** محفوظ ہو گئی ہے!${hasExtraDetail ? '\nآپ کی بتائی گئی تفصیل بھی اس کی ہسٹری میں درج کر دی گئی ہے۔' : ''}`
             : lang === 'roman_ur'
-            ? `✅ Nayi machine **${savedMachine.name}** save ho gayi hai!${hasExtraDetail ? '\nAap ki batayi hui detail bhi is ki history mein save kar di gayi hai.' : ''}`
-            : `✅ New machine **${savedMachine.name}** has been saved!${hasExtraDetail ? '\nYour reported issue/details have also been logged in its history.' : ''}`;
+            ? `Nayi machine **${savedMachine.name}** save ho gayi hai!${hasExtraDetail ? '\nAap ki batayi hui detail bhi is ki history mein save kar di gayi hai.' : ''}`
+            : `New machine **${savedMachine.name}** has been saved!${hasExtraDetail ? '\nYour reported issue/details have also been logged in its history.' : ''}`;
 
         return {
           lang,
@@ -607,17 +607,17 @@ export async function processChatMessage(user, message, activeContext = {}) {
       if (lang === 'ur') {
         reply = `**${activeMachine.name}** — ${tplTitle}\nپچھلی بار (${topStep.lastSeenRelative}) اس مشین میں **${topStep.title}** کی خرابی نکلی تھی (اب تک **${topStep.machineFaultCount} بار**). پہلے یہی چیک کریں!`;
         if (repeatWarning) {
-          reply += `\n⚠️ **بار بار خرابی کا الرٹ:** یہ پرزہ ${topStep.machineFaultCount} بار خراب ہو چکا ہے — وولٹیج یا بنیادی وجہ بھی ضرور چیک کریں۔`;
+          reply += `\n**بار بار خرابی کا الرٹ:** یہ پرزہ ${topStep.machineFaultCount} بار خراب ہو چکا ہے — وولٹیج یا بنیادی وجہ بھی ضرور چیک کریں۔`;
         }
       } else if (lang === 'roman_ur') {
         reply = `**${activeMachine.name}** — ${tplTitle}\nPichli baar (${topStep.lastSeenRelative}) is machine par **${topStep.title}** ka masla nikla tha (ab tak **${topStep.machineFaultCount} baar**). Pehle yahi check karein!`;
         if (repeatWarning) {
-          reply += `\n⚠️ **Repeat Failure Alert:** Ye part ${topStep.machineFaultCount} baar kharab ho chuka hai — voltage ya overheating ki bunyadi wajah bhi check karein.`;
+          reply += `\n**Repeat Failure Alert:** Ye part ${topStep.machineFaultCount} baar kharab ho chuka hai — voltage ya overheating ki bunyadi wajah bhi check karein.`;
         }
       } else {
         reply = `**${activeMachine.name}** — ${tplTitle}\nLast time (${topStep.lastSeenRelative}) on this machine, the root cause was **${topStep.title}** (**${topStep.machineFaultCount}×** previously). Check this first!`;
         if (repeatWarning) {
-          reply += `\n⚠️ **Repeat Failure Alert:** This part has failed ${topStep.machineFaultCount} times on ${activeMachine.name} — inspect underlying causes like voltage spikes or overheating.`;
+          reply += `\n**Repeat Failure Alert:** This part has failed ${topStep.machineFaultCount} times on ${activeMachine.name} — inspect underlying causes like voltage spikes or overheating.`;
         }
       }
     } else {

@@ -22,6 +22,19 @@ const state = {
   pendingResolve: null, // { machineId, machineName, templateId, stepId, stepTitle, language, stepsChecked }
 };
 
+// ── Crisp Inline SVG Icons (Zero Emojis) ─────────────────────────────────────
+const ICONS = {
+  shield: '<svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  bolt: '<svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  check: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+  wrench: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  alert: '<svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  star: '<svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  speaker: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  stop: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  clock: '<svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+};
+
 // ── UI Translations ──────────────────────────────────────────────────────────
 const I18N = {
   en: {
@@ -41,10 +54,10 @@ const I18N = {
     addProblemTitle: 'New Problem Checklist',
     saveFixTitle: 'Save Repair to History',
     fixNoteLabel: 'What did you fix? (Optional)',
-    saveFixBtn: '✓ Save Fix',
+    saveFixBtn: 'Save Fix',
     startDiagnosisMachine: 'Start Diagnosis on This Machine',
-    passBtn: '✓ OK — Next Step',
-    faultBtn: '🔧 Fault Found',
+    passBtn: 'OK — Next Step',
+    faultBtn: 'Fault Found',
     listenBtn: 'Listen',
     pastCause: 'Past Fault',
     modelCause: 'Common on Model',
@@ -79,10 +92,10 @@ const I18N = {
     addProblemTitle: 'Naya Masla & Steps',
     saveFixTitle: 'Repair History Save Karein',
     fixNoteLabel: 'Kya theek kiya? (Optional)',
-    saveFixBtn: '✓ Save Karein',
+    saveFixBtn: 'Save Karein',
     startDiagnosisMachine: 'Is Machine Ki Diagnosis Shuru Karein',
-    passBtn: '✓ Theek Hai — Agla',
-    faultBtn: '🔧 Yahi Masla Hai',
+    passBtn: 'Theek Hai — Agla',
+    faultBtn: 'Yahi Masla Hai',
     listenBtn: 'Sunein',
     pastCause: 'Pichli Kharabi',
     modelCause: 'Same Model Fault',
@@ -117,10 +130,10 @@ const I18N = {
     addProblemTitle: 'نیا مسئلہ اور سٹیپس',
     saveFixTitle: 'مرمت محفوظ کریں',
     fixNoteLabel: 'کیا ٹھیک کیا؟ (اختیاری)',
-    saveFixBtn: '✓ محفوظ کریں',
+    saveFixBtn: 'محفوظ کریں',
     startDiagnosisMachine: 'اس مشین کی تشخیص شروع کریں',
-    passBtn: '✓ ٹھیک ہے — اگلا',
-    faultBtn: '🔧 یہی خرابی ہے',
+    passBtn: 'ٹھیک ہے — اگلا',
+    faultBtn: 'یہی خرابی ہے',
     listenBtn: 'سنیں',
     pastCause: 'پچھلی خرابی',
     modelCause: 'اسی ماڈل میں عام',
@@ -155,10 +168,10 @@ const I18N = {
     addProblemTitle: '新しい点検手順',
     saveFixTitle: '修理履歴を保存',
     fixNoteLabel: 'どのように修理しましたか？（任意）',
-    saveFixBtn: '✓ 修理を保存',
+    saveFixBtn: '修理を保存',
     startDiagnosisMachine: 'この機械の診断を開始',
-    passBtn: '✓ 問題なし — 次へ',
-    faultBtn: '🔧 故障を発見',
+    passBtn: '問題なし — 次へ',
+    faultBtn: '故障を発見',
     listenBtn: '読み上げ',
     pastCause: '過去の故障',
     modelCause: '同機種で頻発',
@@ -561,7 +574,7 @@ function buildMessageElement(msg) {
     const speakBtn = document.createElement('button');
     speakBtn.type = 'button';
     speakBtn.className = 'speak-btn';
-    speakBtn.innerHTML = `🔊 ${t('listenBtn', msg.language)}`;
+    speakBtn.innerHTML = `${ICONS.speaker} ${escapeHtml(t('listenBtn', msg.language))}`;
     speakBtn.addEventListener('click', () => speakText(msg.content, msg.language, speakBtn));
     meta.appendChild(speakBtn);
   }
@@ -587,7 +600,7 @@ function buildDiagnosticCard(meta, lang) {
   `;
 
   if (meta.repeatWarning) {
-    html += `<div class="repeat-alert">⚠️ ${escapeHtml(t('repeatBanner', lang))}</div>`;
+    html += `<div class="repeat-alert">${ICONS.alert} ${escapeHtml(t('repeatBanner', lang))}</div>`;
   }
 
   html += `<div class="diag-steps"></div>`;
@@ -600,9 +613,9 @@ function buildDiagnosticCard(meta, lang) {
 
     let badgeHtml = '';
     if (step.machineFaultCount > 0) {
-      badgeHtml = `<span class="priority-badge">★ ${escapeHtml(t('pastCause', lang))} (${step.machineFaultCount}×)</span>`;
+      badgeHtml = `<span class="priority-badge">${ICONS.star} ${escapeHtml(t('pastCause', lang))} (${step.machineFaultCount}×)</span>`;
     } else if (step.modelFaultCount > 0) {
-      badgeHtml = `<span class="priority-badge">★ ${escapeHtml(t('modelCause', lang))}</span>`;
+      badgeHtml = `<span class="priority-badge">${ICONS.star} ${escapeHtml(t('modelCause', lang))}</span>`;
     }
 
     stepEl.innerHTML = `
@@ -617,8 +630,8 @@ function buildDiagnosticCard(meta, lang) {
         ${badgeHtml}
       </div>
       <div class="step-actions">
-        <button type="button" class="step-btn pass">${escapeHtml(t('passBtn', lang))}</button>
-        <button type="button" class="step-btn fault">${escapeHtml(t('faultBtn', lang))}</button>
+        <button type="button" class="step-btn pass">${ICONS.check} ${escapeHtml(t('passBtn', lang))}</button>
+        <button type="button" class="step-btn fault">${ICONS.wrench} ${escapeHtml(t('faultBtn', lang))}</button>
       </div>
     `;
 
@@ -808,14 +821,15 @@ async function handleResolveSubmit(e) {
 
     if (state.currentView === 'machine-task' && resolved) {
       const banner = $('task-saved-banner');
-      banner.textContent =
+      const msg =
         state.activeLang === 'ja'
-          ? `✅ ${resolved.machineName} の修理を保存しました！次回はこの手順が最初に表示されます。`
+          ? `${resolved.machineName} の修理を保存しました。次回はこの手順が最初に表示されます。`
           : state.activeLang === 'ur'
-          ? `✅ ${resolved.machineName} کی مرمت محفوظ ہو گئی! اگلی بار یہی سٹیپ سب سے پہلے آئے گا۔`
+          ? `${resolved.machineName} کی مرمت محفوظ ہو گئی! اگلی بار یہی سٹیپ سب سے پہلے آئے گا۔`
           : state.activeLang === 'roman_ur'
-          ? `✅ ${resolved.machineName} ki repair save ho gayi! Agli baar yahi step sab se pehle aayega.`
-          : `✅ Repair saved for ${resolved.machineName}! This step will be prioritized first next time.`;
+          ? `${resolved.machineName} ki repair save ho gayi! Agli baar yahi step sab se pehle aayega.`
+          : `Repair saved for ${resolved.machineName}. This step will be prioritized first next time.`;
+      banner.innerHTML = `${ICONS.check} ${escapeHtml(msg)}`;
       banner.classList.remove('hidden');
       await loadMachines();
       await openMachineTask(resolved.machineId, resolved.templateId, true);
@@ -1195,24 +1209,25 @@ function canUseNoiseShield() {
 
 function updateNoiseShieldButtons() {
   const on = state.noiseShieldEnabled;
-  const homeBtn = $('noise-mode-toggle');
-  if (homeBtn) {
-    homeBtn.classList.toggle('active', on);
-    homeBtn.textContent = on ? '🛡️' : '⚡';
-    homeBtn.title = on
-      ? 'Industrial Noise-Shield ON (filters loud factory noise) — Tap to switch to Quick Live'
-      : 'Quick Live Mode (quiet room) — Tap to enable Industrial Noise-Shield';
+  const topBtn = $('topbar-noise-btn');
+  if (topBtn) {
+    topBtn.classList.toggle('active', on);
+    topBtn.innerHTML = `${on ? ICONS.shield : ICONS.bolt}<span id="topbar-noise-label">${on ? 'Noise Shield: ON' : 'Noise Shield: OFF'}</span>`;
+    topBtn.title = on
+      ? 'Industrial Noise-Shield ON (filters loud machine noise) — Click to switch to Quick Live'
+      : 'Noise-Shield OFF (Quick Live quiet-room mode) — Click to enable Industrial Noise-Shield';
   }
   const aiBtn = $('ai-noise-mode-btn');
   if (aiBtn) {
     aiBtn.classList.toggle('active', on);
-    aiBtn.textContent = on ? '🛡️ Noise Shield' : '⚡ Quick Live';
+    aiBtn.innerHTML = `${on ? ICONS.shield : ICONS.bolt}<span>${on ? 'Noise Shield: ON' : 'Noise Shield: OFF'}</span>`;
   }
   updateRealtimeHintText();
 }
 
 function toggleNoiseShield() {
-  const wasRecording = state.userWantsRecording || state.isRecording;
+  const wasRecording = state.userWantsRecording || state.isRecording || Boolean(nsMediaRecorder);
+  const drawerOpen = isAiDrawerOpen();
   if (wasRecording) stopVoiceRecording('mode_switch');
   state.noiseShieldEnabled = !state.noiseShieldEnabled;
   try {
@@ -1221,14 +1236,23 @@ function toggleNoiseShield() {
     // ignore
   }
   updateNoiseShieldButtons();
-  clientLog('info', 'VOICE', 'Noise-Shield mode toggled', { noiseShieldEnabled: state.noiseShieldEnabled });
+  clientLog('info', 'VOICE', 'Noise-Shield mode toggled', {
+    noiseShieldEnabled: state.noiseShieldEnabled,
+    drawerOpen,
+  });
   showVoiceBanner(
     state.noiseShieldEnabled
-      ? '🛡️ Industrial Noise-Shield ON — filters loud machine noise'
-      : '⚡ Quick Live Mode ON — best for quiet rooms',
+      ? 'Industrial Noise-Shield ON — filters loud machine noise'
+      : 'Noise-Shield OFF — Quick Live mode for quiet rooms',
     'info',
     2500
   );
+  // If user toggled Noise Shield while Live AI is open, restart listening in the new mode immediately
+  if (drawerOpen && wasRecording) {
+    setTimeout(() => {
+      if (isAiDrawerOpen()) startVoiceRecognition();
+    }, 180);
+  }
 }
 
 function stopLevelMeter() {
@@ -1326,38 +1350,50 @@ async function startNoiseShieldRecording() {
     let recordStream = nsRawStream;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx) {
-      nsAudioCtx = new AudioCtx();
-      const source = nsAudioCtx.createMediaStreamSource(nsRawStream);
+      try {
+        nsAudioCtx = new AudioCtx();
+        if (nsAudioCtx.state === 'suspended') {
+          await nsAudioCtx.resume();
+        }
+        if (nsAudioCtx.state === 'running') {
+          const source = nsAudioCtx.createMediaStreamSource(nsRawStream);
 
-      const highpass = nsAudioCtx.createBiquadFilter();
-      highpass.type = 'highpass';
-      highpass.frequency.value = 250; // cuts deep motor/fan/compressor rumble
-      highpass.Q.value = 0.8;
+          const highpass = nsAudioCtx.createBiquadFilter();
+          highpass.type = 'highpass';
+          highpass.frequency.value = 250; // cuts deep motor/fan/compressor rumble
+          highpass.Q.value = 0.8;
 
-      const lowpass = nsAudioCtx.createBiquadFilter();
-      lowpass.type = 'lowpass';
-      lowpass.frequency.value = 3600; // cuts high metallic whine & hiss
-      lowpass.Q.value = 0.8;
+          const lowpass = nsAudioCtx.createBiquadFilter();
+          lowpass.type = 'lowpass';
+          lowpass.frequency.value = 3600; // cuts high metallic whine & hiss
+          lowpass.Q.value = 0.8;
 
-      const compressor = nsAudioCtx.createDynamicsCompressor();
-      compressor.threshold.value = -24;
-      compressor.knee.value = 18;
-      compressor.ratio.value = 6;
-      compressor.attack.value = 0.005;
-      compressor.release.value = 0.15;
+          const compressor = nsAudioCtx.createDynamicsCompressor();
+          compressor.threshold.value = -24;
+          compressor.knee.value = 18;
+          compressor.ratio.value = 6;
+          compressor.attack.value = 0.005;
+          compressor.release.value = 0.15;
 
-      const analyser = nsAudioCtx.createAnalyser();
-      analyser.fftSize = 64;
+          const analyser = nsAudioCtx.createAnalyser();
+          analyser.fftSize = 64;
 
-      const dest = nsAudioCtx.createMediaStreamDestination();
-      source.connect(highpass);
-      highpass.connect(lowpass);
-      lowpass.connect(compressor);
-      compressor.connect(analyser);
-      analyser.connect(dest);
+          const dest = nsAudioCtx.createMediaStreamDestination();
+          source.connect(highpass);
+          highpass.connect(lowpass);
+          lowpass.connect(compressor);
+          compressor.connect(analyser);
+          analyser.connect(dest);
 
-      recordStream = dest.stream;
-      startLevelMeter(analyser);
+          recordStream = dest.stream;
+          startLevelMeter(analyser);
+        }
+      } catch (dspErr) {
+        clientLog('warn', 'VOICE', 'Web Audio DSP fallback to hardware noiseSuppression stream', {
+          error: dspErr.message,
+        });
+        recordStream = nsRawStream;
+      }
     }
 
     const preferredMimes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -1395,12 +1431,12 @@ async function startNoiseShieldRecording() {
       if (isAiDrawerOpen()) updateGeminiOrbState('thinking');
       showVoiceBanner(
         effectiveLang === 'ja'
-          ? '🛡️ 工場ノイズを除去して音声を解析中...'
+          ? '工場ノイズを除去して音声を解析中...'
           : effectiveLang === 'ur'
-          ? '🛡️ مشینوں کا شور ہٹا کر آواز سمجھی جا رہی ہے...'
+          ? 'مشینوں کا شور ہٹا کر آواز سمجھی جا رہی ہے...'
           : effectiveLang === 'roman_ur'
-          ? '🛡️ Machine ka shor hata kar awaz samjhi ja rahi hai...'
-          : '🛡️ Filtering machine noise & transcribing...',
+          ? 'Machine ka shor hata kar awaz samjhi ja rahi hai...'
+          : 'Filtering machine noise & transcribing...',
         'info'
       );
 
@@ -1419,12 +1455,12 @@ async function startNoiseShieldRecording() {
           if (isAiDrawerOpen()) updateGeminiOrbState('idle');
           showVoiceBanner(
             effectiveLang === 'ja'
-              ? '⚠️ 機械音のみ検出されました。マイクに近づけてもう一度はっきり話してください。'
+              ? '機械音のみ検出されました。マイクに近づけてもう一度はっきり話してください。'
               : effectiveLang === 'ur'
-              ? '⚠️ صرف مشین کا شور سنائی دیا۔ مائیک قریب کر کے صاف بولیں۔'
+              ? 'صرف مشین کا شور سنائی دیا۔ مائیک قریب کر کے صاف بولیں۔'
               : effectiveLang === 'roman_ur'
-              ? '⚠️ Sirf machine ka shor sunai diya. Mic qareeb kar ke saaf bolein.'
-              : '⚠️ Only machine noise detected. Hold the mic closer and speak clearly.',
+              ? 'Sirf machine ka shor sunai diya. Mic qareeb kar ke saaf bolein.'
+              : 'Only machine noise detected. Hold the mic closer and speak clearly.',
             'error',
             4500
           );
@@ -1442,12 +1478,12 @@ async function startNoiseShieldRecording() {
           if (isAiDrawerOpen()) updateGeminiOrbState('idle');
           showVoiceBanner(
             effectiveLang === 'ja'
-              ? '⚠️ 騒音が大きいため内容を確認し、Enter/送信を押してください。'
+              ? '騒音が大きいため内容を確認し、Enter/送信を押してください。'
               : effectiveLang === 'ur'
-              ? '⚠️ شور زیادہ تھا — براہ کرم تحریر چیک کر کے Enter/Send دبائیں۔'
+              ? 'شور زیادہ تھا — براہ کرم تحریر چیک کر کے Enter/Send دبائیں۔'
               : effectiveLang === 'roman_ur'
-              ? '⚠️ Shor zyada tha — text check kar ke Enter ya Send dabayein.'
-              : '⚠️ Heavy noise detected — please verify text, then press Enter or Send.',
+              ? 'Shor zyada tha — text check kar ke Enter ya Send dabayein.'
+              : 'Heavy noise detected — please verify text, then press Enter or Send.',
             'info',
             5000
           );
@@ -1475,15 +1511,19 @@ async function startNoiseShieldRecording() {
     const lang = state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang;
     showVoiceBanner(
       lang === 'ja'
-        ? '🛡️ ノイズ除去録音中... 話し終えたら赤いマイクを押してください'
+        ? 'ノイズ除去録音中... 話し終えたら赤いマイクを押してください'
         : lang === 'ur'
-        ? '🛡️ شور فلٹر آن ہے — بول کر لال مائیک بٹن دبائیں'
+        ? 'شور فلٹر آن ہے — بول کر لال مائیک بٹن دبائیں'
         : lang === 'roman_ur'
-        ? '🛡️ Noise-Shield ON — bol kar red mic button dabayein'
-        : '🛡️ Noise-Shield ON — speak close to mic, tap red mic when done',
+        ? 'Noise-Shield ON — bol kar red mic button dabayein'
+        : 'Noise-Shield ON — speak close to mic, tap red mic when done',
       'recording'
     );
-    clientLog('info', 'VOICE', 'Noise-Shield DSP recording started', { mimeType: chosenMime || 'default' });
+    clientLog('info', 'VOICE', 'Noise-Shield DSP recording started', {
+      mimeType: chosenMime || 'default',
+      inLiveAi: isAiDrawerOpen(),
+      dspActive: Boolean(nsAudioCtx && nsAudioCtx.state === 'running'),
+    });
   } catch (err) {
     state.userWantsRecording = false;
     cleanupNoiseShieldResources();
@@ -1619,7 +1659,7 @@ function speakText(text, lang, buttonEl = null) {
   // If clicking the same button while speaking, stop playback
   if (window.speechSynthesis.speaking && activeSpeakBtn && activeSpeakBtn === buttonEl) {
     window.speechSynthesis.cancel();
-    activeSpeakBtn.innerHTML = `🔊 ${t('listenBtn', lang)}`;
+    activeSpeakBtn.innerHTML = `${ICONS.speaker} ${escapeHtml(t('listenBtn', lang))}`;
     activeSpeakBtn = null;
     clientLog('info', 'VOICE', 'TTS playback stopped by user');
     return;
@@ -1627,11 +1667,11 @@ function speakText(text, lang, buttonEl = null) {
 
   window.speechSynthesis.cancel();
   if (activeSpeakBtn) {
-    activeSpeakBtn.innerHTML = `🔊 ${t('listenBtn', state.activeLang)}`;
+    activeSpeakBtn.innerHTML = `${ICONS.speaker} ${escapeHtml(t('listenBtn', state.activeLang))}`;
     activeSpeakBtn = null;
   }
 
-  const clean = text.replace(/\*\*/g, '').replace(/[•⚠️✅★]/g, '').trim();
+  const clean = text.replace(/\*\*/g, '').replace(/[•]/g, '').trim();
   const utter = new SpeechSynthesisUtterance(clean);
   const voice = pickBestVoice(lang);
   if (voice) {
@@ -1645,7 +1685,7 @@ function speakText(text, lang, buttonEl = null) {
   utter.onstart = () => {
     if (buttonEl) {
       activeSpeakBtn = buttonEl;
-      buttonEl.innerHTML = '⏹ Stop';
+      buttonEl.innerHTML = `${ICONS.stop} Stop`;
     }
     clientLog('info', 'VOICE', 'TTS playback started', {
       lang,
@@ -1656,7 +1696,7 @@ function speakText(text, lang, buttonEl = null) {
 
   utter.onend = () => {
     if (buttonEl) {
-      buttonEl.innerHTML = `🔊 ${t('listenBtn', lang)}`;
+      buttonEl.innerHTML = `${ICONS.speaker} ${escapeHtml(t('listenBtn', lang))}`;
     }
     if (activeSpeakBtn === buttonEl) activeSpeakBtn = null;
     clientLog('debug', 'VOICE', 'TTS playback ended');
@@ -1664,7 +1704,7 @@ function speakText(text, lang, buttonEl = null) {
 
   utter.onerror = (e) => {
     if (buttonEl) {
-      buttonEl.innerHTML = `🔊 ${t('listenBtn', lang)}`;
+      buttonEl.innerHTML = `${ICONS.speaker} ${escapeHtml(t('listenBtn', lang))}`;
     }
     if (activeSpeakBtn === buttonEl) activeSpeakBtn = null;
     clientLog('error', 'VOICE', 'TTS playback error', { error: e.error, lang });
@@ -1726,12 +1766,12 @@ function renderMachines() {
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
           <span class="repair-badge">${m.repair_count || 0} ${escapeHtml(t('fixesCount'))}</span>
-          ${openCount > 0 ? `<span class="open-issue-badge">⏳ ${escapeHtml(openBadgeText)}</span>` : ''}
+          ${openCount > 0 ? `<span class="open-issue-badge">${ICONS.clock} ${escapeHtml(openBadgeText)}</span>` : ''}
         </div>
       </div>
       ${
         faultTitle
-          ? `<div class="top-fault-pill">★ ${escapeHtml(t('topFaultLabel'))}: <strong>${escapeHtml(faultTitle)}</strong> (${m.topFault.cnt}×)</div>`
+          ? `<div class="top-fault-pill">${ICONS.star} ${escapeHtml(t('topFaultLabel'))}: <strong>${escapeHtml(faultTitle)}</strong> (${m.topFault.cnt}×)</div>`
           : `<div class="machine-meta">${escapeHtml(t('noRepairs'))}</div>`
       }
       <div class="machine-card-actions">
@@ -2090,9 +2130,9 @@ document.addEventListener('DOMContentLoaded', () => {
     clientLog('info', 'CHAT', 'Conversation cleared');
   });
 
-  // Voice controls (3-way toggle: Urdu -> English -> Japanese + Industrial Noise-Shield)
+  // Voice controls (3-way toggle: Urdu -> English -> Japanese + Prominent Industrial Noise-Shield)
   updateNoiseShieldButtons();
-  if ($('noise-mode-toggle')) $('noise-mode-toggle').addEventListener('click', toggleNoiseShield);
+  if ($('topbar-noise-btn')) $('topbar-noise-btn').addEventListener('click', toggleNoiseShield);
   if ($('ai-noise-mode-btn')) $('ai-noise-mode-btn').addEventListener('click', toggleNoiseShield);
   $('mic-btn').addEventListener('click', toggleRecording);
   $('voice-lang-toggle').addEventListener('click', () => {
@@ -2289,13 +2329,13 @@ function updateRealtimeHintText() {
   const lang = state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang;
   if (state.noiseShieldEnabled) {
     if (lang === 'ja') {
-      hint.textContent = '🛡️ 騒音カット有効 — 話し終えたら赤いマイクを押す';
+      hint.textContent = '騒音カット有効 — 話し終えたら赤いマイクを押す';
     } else if (lang === 'ur') {
-      hint.textContent = '🛡️ شور فلٹر آن — بول کر لال مائیک دبائیں';
+      hint.textContent = 'شور فلٹر آن — بول کر لال مائیک دبائیں';
     } else if (lang === 'roman_ur') {
-      hint.textContent = '🛡️ Noise-Shield ON — bol kar red mic dabayein';
+      hint.textContent = 'Noise-Shield ON — bol kar red mic dabayein';
     } else {
-      hint.textContent = '🛡️ Noise-Shield ON — tap red mic when done';
+      hint.textContent = 'Noise-Shield ON — tap red mic when done';
     }
     return;
   }
@@ -2314,13 +2354,13 @@ function openAiDrawer() {
   $('ai-drawer-backdrop').classList.remove('hidden');
   if ($('gemini-voice-sheet')) $('gemini-voice-sheet').classList.remove('has-result');
   syncVoiceLangFromPreferred(state.preferredLang !== 'auto' ? state.preferredLang : state.activeLang);
-  updateRealtimeHintText();
+  updateNoiseShieldButtons();
   $('ai-chat-input').value = '';
   $('ai-result-panel').classList.add('hidden');
   $('ai-result-panel').innerHTML = '';
   updateGeminiOrbState('listening');
 
-  // Start native continuous voice listening immediately on tap!
+  // Start Noise-Shield DSP recording (or Quick Live if OFF) immediately on tap!
   startVoiceRecognition();
 }
 
